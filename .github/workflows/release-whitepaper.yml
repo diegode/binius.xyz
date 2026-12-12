@@ -1,0 +1,37 @@
+name: Release whitepaper
+
+on:
+  push:
+    branches: ["blueprint-release"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - name: Install TeX Live
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+          texlive-fonts-recommended texlive-fonts-extra \
+          texlive-bibtex-extra biber
+    - name: Build whitepaper PDF
+      working-directory: whitepaper
+      run: |
+        make
+        pdflatex -interaction=nonstopmode -halt-on-error main.tex
+        cp main.pdf ../binius64-blueprint.pdf
+    - name: Publish release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        tag="blueprint-$(date -u +%F)"
+        if gh release view "$tag" >/dev/null 2>&1; then tag="$tag-$GITHUB_RUN_NUMBER"; fi
+        gh release create "$tag" binius64-blueprint.pdf --target "$GITHUB_SHA" \
+          --title "Binius64 Blueprint ($tag)" \
+          --notes "Binius64 Blueprint with the changes proposed in https://github.com/binius-zk/binius.xyz/pull/138, built from $GITHUB_SHA."
