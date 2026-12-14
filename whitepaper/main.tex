@@ -1663,7 +1663,7 @@ After the last index bit, \S\ref{sec:binius64-snark} applies to the single remai
                 \left(\frac{1+1/\mathcal R}{2}\right)^\mu\right\}.
 \]
 
-This bound uses binary folds, direct authentication of the input columns used in the first fold check, and a terminal constant. Grouping several folds between commitments or expanding the final query vector from several hash outputs requires accounting for the corresponding challenge schedule.
+The calculation above uses individual binary folds and a terminal constant. Appendix~\ref{app:grouped-basefold} proves the same opening bound for a schedule that authenticates one native column per masked input, commits at group boundaries and folds a fully authenticated terminal word. It also analyzes the chained query sampler and the corresponding simulation in Theorem~\ref{thm:grouped-simulation}.
 
 \paragraph{Zero knowledge.}
 Fix the merged oracles $M_r$ and condition on $\gamma \ne 0$, an event of probability $1 - 1/|K|$. For each masked round the map $\omega_r \mapsto M^\gamma_r = (1 - \gamma) M_r + \gamma\, \omega_r$ is a bijection, so $M^\gamma_r$ is uniform and independent of $M_r$; for an unmasked round $M^\gamma_r = M_r$ is public. The mask claim is not independent of the folded oracles: since $\sum_r \langle M_r, T_r \rangle = s$ in an honest run,
@@ -1733,7 +1733,7 @@ Fix the decoded data blocks of each merged oracle when it is sent. A block witho
 \[
   \max\!\left\{\varepsilon_{\rm L},\ \frac{\max\{\ell_M,2\}}{|K|},\ \varepsilon_{\rm open}\right\}
 \]
-in \eqref{eq:bcs-rbr-knowledge}, with $\ell_M$ taken from the outer verifier circuit.
+in \eqref{eq:bcs-rbr-knowledge}, with $\ell_M$ taken from the outer verifier circuit. For the grouped schedule and chained transcript, Theorem~\ref{thm:grouped-trace} gives a separate bound under its stated random-oracle and framing assumptions.
 
 \appendix
 
@@ -2028,6 +2028,424 @@ The simulator $\mathcal{S}$ receives the public claim $(\tau, s_f)$ and the redu
 \end{enumerate}
 In an honest run the messages are $s^{(0)} = s_f + \alpha\, s_g$ and $R^{(i)} = R_f^{(i)} + \alpha\, R_g^{(i)}$. Conditioned on the challenges, $f$ fixes $s_f$ and the $R_f^{(i)}$, while the mask supplies $s_g$ and the $R_g^{(i)}$; by Lemma~\ref{lem:masking-uniform} these are jointly uniform over the uniform choice of $g'$, so for $\alpha \neq 0$ the sent $(s^{(0)}, (R^{(i)})_i)$ are uniform, matching $\mathcal{S}$ exactly. The lone opening of $\pi_g$ lands at the point encoded by $\textsf{libra-eval}_r$, where $\mathcal{S}$ programs the response to satisfy $f^* = s^{(n)} - \alpha\, g^*$; as $g'$ is committed and opened nowhere else, this is undetectable. The two transcripts coincide except on the event $\alpha = 0$, of probability $1/|K|$, giving statistical distance $O(1)/|K|$. The same argument fails for the bare sumcheck in characteristic $2$, where by Lemma~\ref{lem:masking-uniform} the masking messages are confined to a proper subspace and so cannot match the uniform simulation.
 \end{proof}
+
+\section{Batched ZK BaseFold with grouped folds and a chained transcript}
+\label{app:grouped-basefold}
+
+We analyze the following schedule for Protocol~\ref{prot:batched-zk-basefold}.
+The two issues are the consistency of folds between commitments and the
+generation of several challenges from a hash stream. We treat them separately.
+We first give the extraction argument, then analyze simulation with
+the same grouping and sampler.
+
+\subsection{Checks and parameters}
+
+Use the domains and ordering of \S\ref{sec:basefold}. Write
+$N=|E_{\boldsymbol{\ell}}|$, $n_j=N/2^j$,
+$\rho_{\rm c}=1/\mathcal R$ and $\tau=(1+\rho_{\rm c})/2$.
+Here $J$ is the number of batched claims and $\mu$ the number of starting
+columns. All input oracles are masked, with one data symbol and one mask symbol per
+native leaf. Lift shorter inputs by duplication as in \S\ref{sec:lifted-basefold}.
+Apply the mask and index folds of \S\ref{sec:batched-zk-basefold}, including
+the public zero rows. Denote the resulting length-$N$ word by $P$.
+
+Choose boundaries $0=b_0<b_1<\cdots<b_s<\boldsymbol{\ell}$.
+The prover supplies a separate word $B_{b_i}$ of length $n_{b_i}$ at each
+boundary, after the preceding challenges and before the next challenge.
+In particular $B_0$ is supplied after the mask and index folds.
+Write $T=B_{b_s}$ and $h=\boldsymbol{\ell}-b_s$.
+Each code coordinate still has its own quadratic sumcheck message followed
+by its own field challenge. Let $F_{j,k}$ denote the exact successive binary
+folds from level $j$ to level $k$ with these challenges.
+For a starting column $x$ put $x_j=\lfloor x/2^j\rfloor$.
+The path checks are
+\begin{align*}
+  P[x] &= B_0[x],\\
+  F_{b_i,b_{i+1}}(B_{b_i})[x_{b_{i+1}}]
+    &= B_{b_{i+1}}[x_{b_{i+1}}] \qquad (0\le i<s).
+\end{align*}
+The verifier computes $P[x]$ from one authenticated column of each native input.
+For a gap of $a$ coordinates it opens the aligned block of $2^a$ symbols
+in the source word. It compares the incoming claim only at the selected
+offset and folds the whole block to obtain the outgoing claim.
+The verifier also authenticates $T$ in full, computes $F_{b_s,\boldsymbol{\ell}}(T)$,
+checks that its $\mathcal R$ entries coincide, and checks their common value
+times the evaluated operand against the final sumcheck target.
+
+For example, at rate $1/4$ with $N=2^{19}$ and gaps $4,3,3$, the four
+commitments after the input commitments have the following shapes.
+\begin{center}
+\begin{tabular}{lrrr}
+Word & Symbols & Symbols per leaf & Leaves\\ \hline
+$B_0$  & $524288$ & $16$  & $32768$\\
+$B_4$  & $32768$  & $8$   & $4096$\\
+$B_7$  & $4096$   & $8$   & $512$\\
+$T=B_{10}$ & $512$ & $128$ & $4$
+\end{tabular}
+\end{center}
+The last seven field challenges fold each of the four terminal blocks to
+one value. The terminal root precedes all seven. With $\mu=142$ queries,
+at most $142$ distinct columns of each native input are opened.
+
+\subsection{Agreement through a group}
+
+For length $m$ let $C_m$ be the Reed--Solomon code of dimension $m/\mathcal R$.
+Distance for arrays counts columns in which any row differs. Write
+$e_m=\lfloor(1-\rho_{\rm c})m/2\rfloor$. Agreement on at least $\tau m$
+columns gives a unique decoding since the minimum distance is $m-m/\mathcal R+1$.
+
+\begin{lemma}[Preserving the agreeing columns]
+\label{lem:grouped-agreement}
+Fix two arrays $U,V$ of the same shape with $m$ columns.
+There is a set of at most $m$ field elements, determined by $U,V$, with the
+following property for every $z$ outside the set.
+If $(1-z)U+zV$ agrees with a code array $D$ on a set $S$ of at least
+$\tau m$ columns, then $U,V$ agree with code arrays $U^*,V^*$ on
+\emph{every} column of $S$, and $D=(1-z)U^*+zV^*$.
+\end{lemma}
+
+\begin{proof}
+If the stacked array is farther than $e_m$ from the interleaved code,
+the affine-line proximity gap for Reed--Solomon codes and its interleaved
+version~\cite[Theorems~1 and~2]{Diamond:2025aa} bound by $m$ the number
+of $z$ for which the combination is within $e_m$ of the code.
+Exclude these values.
+
+Otherwise decode the stacked array to $(U^*,V^*)$. Its combination is
+within $e_m$ of the received combination for every $z$, so uniqueness
+identifies it with $D$ whenever the premise holds.
+At each erroneous column, the difference between the two combinations
+is a nonzero vector polynomial of degree at most one. Exclude its at most
+one root per erroneous column. This case costs at most $e_m\le m$ values.
+The cases are determined before sampling $z$. The exceptional set works
+simultaneously for all $D$ and $S$.
+\end{proof}
+
+For a binary code fold from $2m$ to $m$, pair the entries at $t,t+1$
+above $y=p(t)=t^2+t$. For an arbitrary received word $W$ form
+\[
+  V[y]=W[t+1]+W[t],\qquad U[y]=W[t]+tV[y].
+\]
+The fold is $(1-z)U+zV$. This change of coordinates is bijective on each pair.
+Indeed $X_{2i+b}(t)=t^b X_i(p(t))$ for $b\in\{0,1\}$ in the basis of
+\S\ref{sec:lifted-basefold}. Thus two degree-$<m/\mathcal R$ polynomials
+$U^*,V^*$ give the degree-$<2m/\mathcal R$ polynomial
+$U^*(p(t))+tV^*(p(t))$, and folding restricts its coefficient table
+in the sumcheck binding order. Consequently each agreeing output column
+in the lemma gives agreement at \emph{both} input positions. The mask and
+index folds use the lemma directly with $m=N$, keeping the same positions.
+Thus going backwards preserves at least the same fraction of agreeing
+columns.
+
+\begin{theorem}[Grouped opening]
+\label{thm:grouped-opening}
+With independent uniform field challenges and $\mu$ independent uniform
+starting columns sampled with replacement as one final challenge, the
+opening above has round-by-round error at most
+\[
+   \varepsilon_{\rm g}=
+   \max\left\{(J-1)/|K|,\ (N+2)/|K|,\ \tau^\mu\right\}.
+\]
+It discharges the same decoding and target obligations as the opening
+in \S\ref{sec:batched-zk-basefold}.
+\end{theorem}
+
+\begin{proof}
+Within each group define the intermediate words by exact folds of the
+word supplied at its start. The next supplied word may differ arbitrarily
+from the computed end of the group. At each individual field challenge
+the input to the fold is already determined, even at an intermediate step.
+For index folds split the current row array by the next index bit.
+Charge the exceptions of Lemma~\ref{lem:grouped-agreement} at that step.
+
+Let $A$ be the set of starting columns satisfying all the displayed path
+equalities, excluding the full terminal and final product checks. This set
+is fixed as soon as $T$ is supplied. Suppose $|A|\ge\tau N$, the terminal
+repetition check passes and no fold exception occurred. Starting with the
+constant word of length $\mathcal R$, run the lemma backwards through the
+$h$ final folds with \emph{all} columns agreeing. This proves that $T$
+itself is a codeword and its decoded message restricts to the checked value.
+
+At each boundary $j$ the projection $A_j=\{x_j:x\in A\}$ has size at
+least $\tau n_j$, since each fiber has size $2^j$. Suppose $B_j$ agrees
+with its decoding on $A_j$. The preceding group's computed output agrees
+with this same decoding there by the path equalities. Run the lemma
+backwards through that group, expanding each agreeing column to both
+children at every step. The resulting set at the previous boundary $i$
+contains $A_i$ and has density at least $\tau$. Induction reaches $B_0$.
+Now $P$ agrees there on $A$, and the index and mask folds give common
+agreement on $A$ for all lifted inputs. Their decodings descend to the
+native domains by \S\ref{sec:lifted-basefold}. All decoded messages
+restrict consistently across every step. This argument uses a single set
+of paths, so it requires no independence between projected positions.
+
+It remains to track the target. At each prefix with a decoding, charge
+the following field values if the current decoded claim is false.
+For the initial power batch, a false target gives a nonzero discrepancy
+polynomial of degree at most $J-1$. At the mask step the discrepancy is
+affine and nonzero at zero, whatever mask claim was sent. At an index or
+code step, subtract the true degree-at-most-two product round polynomial
+on the decoded input from the prover's polynomial. The sum of the two
+endpoint differences is the false running discrepancy, hence this
+polynomial has at most two roots. Count a draw in either its algebraic
+or its fold exception set as charged. Their union has size at most $m+2$
+at a fold with $m$ output columns. All sets are fixed before the draw. A missing decoding needs no algebraic charge.
+Along the consistent chain just proved, a false claim therefore stays
+false outside the charged values, contradicting the final product check.
+
+\emph{Prefix state.}
+At the opening handoff set $O=1$ if the stacked lifted inputs are far
+or their unique decoding violates at least one of the $J$ targets.
+Otherwise $O=0$ and the decoded messages supply the opening witness.
+For a prefix $p$ after this handoff, let $E(p)$ indicate that a charged
+field value occurred in $p$. Let $L(p)$ be zero until the query vector
+$(x^{(1)},\ldots,x^{(\mu)})$ has been drawn, and thereafter set
+\[
+  L(p)=\mathbf{1}\bigl[|A|<\tau N \ \text{and}\
+                   x^{(1)},\ldots,x^{(\mu)}\in A\bigr].
+\]
+Both flags persist once set. Define the empty opening prefix to be
+doomed. On subsequent prefixes, with deterministic rejects always
+doomed, define
+\[
+   \mathsf{Doomed}(p)= O\,(1-E(p))\,(1-L(p)).
+\]
+The only escape at the handoff supplies a decoding. With $O=1$ no
+prover message alone clears this state. A field draw clears it only
+at a charged value and the query draw clears it with probability at most
+$\tau^\mu$. The argument above excludes accepting doomed transcripts.
+In the composition of \S\ref{sec:binius-zk-snark}, when earlier extraction
+has failed without a charged prefix event, the handoff has $O=1$.
+\end{proof}
+
+\subsection{A chained 256-bit transcript}
+\label{app:grouped-stream}
+
+We give a direct classical random-oracle argument for a specific sampler.
+The constants in \eqref{eq:bcs-rbr-knowledge} are specific to its compiler.
+Here the cost is counted at the first hash input of each consecutive run of
+samples between observations.
+
+\paragraph{Model and framing.}
+Fix one circuit, public input layout and verifier schedule. Instances may be
+chosen adaptively. Use three independent 256-bit random functions $H_T,H_L,H_C$
+for transcript hashes, hashes of serialized leaves and compression of two
+ordered child digests. Equivalently, use disjoint domains of one random
+oracle. For a tagged SHA-256 implementation this idealizes the two tagged
+hashes and the fixed-IV compression operation separately. Independence of
+the compression operation is a modeling assumption.
+
+Initialize $d=H_T(\emptyset)$ and $c=0$. After absorbing bytes $M$,
+start the next run with
+\[
+  d\gets H_T(d\mathbin\Vert\textsf{LE64}(c)\mathbin\Vert M).
+\]
+Read from offset zero of the new digest, replacing an exhausted digest by
+$H_T(d)$ when another byte is needed. The next observation uses as $c$
+the number of bytes consumed from the \emph{current} digest, including
+$32$ if it was exhausted exactly. A field sample over $|K|=2^{128}$ consumes 16 bytes
+bijectively. A query consumes the low $\log_2 N\le32$ bits of a fresh
+little-endian four-byte word, discarding the other bits.
+
+Require a unique parse along a valid transcript. From the fixed verifier,
+the preceding digest history and the current observed bytes one can
+determine the stage, all commitment slots and the public and prover data
+on which the next tests depend. In particular any label, nonce and public
+input are framed before the first dependent challenge, each round message
+is observed before its challenge, and decommitments provide only authenticated
+values. Fixed field widths, message counts, tree shapes and sampling lengths
+per stage suffice. Each run has a fixed length for that stage and consumes no further
+prover messages. Let $R$ bound the number of roots in one observation string.
+
+\paragraph{Final run.}
+Assume $h\ge1$ and no new observation between the last field challenge and
+the queries. For $\mu=142$ the last polynomial starts a run of
+$16+4\cdot142=584$ bytes in 19 digests. Indices are sampled with replacement. The first digest supplies the field
+element and four indices, the next 17 supply eight indices apiece, and the
+last supplies two. With independent uniform blocks the relevant error
+for this run is at most
+\[
+    \max\left\{(\mathcal R+2)/|K|,\ \tau^\mu\right\}.
+\]
+Indeed $A$ is fixed \emph{before the first byte of this run}. If
+$|A|<\tau N$, acceptance requires every index to fall in $A$, regardless
+of the field challenge. Otherwise, outside earlier exceptions, accepting
+with an undischarged obligation requires an exceptional last field challenge
+by Theorem~\ref{thm:grouped-opening}. Its output length is $\mathcal R$.
+The prefix selects the case, so the bound is a maximum.
+
+\begin{theorem}[Extraction from the hash trace]
+\label{thm:grouped-trace}
+Assume the prefix extractor of \S\ref{sec:binius-zk-snark} with error at most
+$\varepsilon_{\rm pre}$ per run up to the opening. This means that, given the earlier messages and the full oracles sent so
+far, failures of extraction leave a false target or an undecodable input
+unless a charged prefix event has occurred. Use separate runs for
+the power batch, mask, and each subsequent field draw, with the final run
+as above. In the classical model just specified, let $u$ bound all distinct
+oracle inputs including initialization and verification of the full output
+list. Exclude programming and proof oracles. A single straight-line extractor
+given that list and the ordered trace fails on some accepted output with
+probability at most
+\[
+   u\max\{\varepsilon_{\rm pre},\varepsilon_{\rm g}\}
+        + (a+1)u^2/2^{256}, \qquad a=\max\{2,1+R\}.
+\]
+\end{theorem}
+
+\begin{proof}
+Consider first occurrences of oracle inputs in order, including those
+first evaluated by the verifier. Record both child digests in a compression
+input, the predecessor digest in a transcript input (if present), and any
+roots in a parsed observation. There are at most $a$ such references per
+input. Record the predecessor even if it is still unknown. Leaf inputs
+and the initialization input need no references.
+
+Declare a hash failure when a new answer equals a previous answer or any
+reference recorded up to and including this input. For input number $i$
+there are at most $i-1+ai$ forbidden values fixed before its answer.
+Summing gives at most $(a+1)u^2/2^{256}$. Outside this failure every
+defined reference points strictly backwards. An input with a missing
+predecessor cannot acquire one later. The empty input, 32-byte continuation
+and observation input of at least 40 bytes are disjoint. Thus by induction
+each usable transcript input has a unique history already at first use,
+including the current run's position in the verifier. An initially
+unparseable history cannot become usable later.
+
+At the first use of a root in a transcript input, follow its earlier
+compression and leaf entries to the specified depth, using the fixed
+serialization and filling unknown or ill-typed subtrees with zeros.
+This defines a full oracle at that prefix. An accepting authentication
+must agree with it on every opened symbol. A different definition would
+require a repeated answer, or a new answer equal to an already recorded
+root or child. This reasoning also applies through a shared authentication
+layer and to verification of the entire terminal vector. In particular $T$ is fixed for the definition of $A$ even though it is
+revealed after sampling.
+
+Now fix the history and input just before the first evaluation of a valid
+run start. In the underlying random function, expose its answer and look
+ahead along $d\mapsto H_T(d)$ for exactly the required number of blocks.
+Stop if the next continuation input is already in the preceding table or
+in this look-ahead. For a run used by an accepting transcript, such a stop
+would entail a hash failure. Indeed a continuation already in the preceding table
+would have recorded a digest before its first production, and revisiting
+an input within the run entails a repeated digest.
+Every fresh answer in this experiment is uniform and independent. Hence
+the probability of a realized run error \emph{and no hash failure} is at
+most the independent-block bound. Formally one may draw independent blocks
+until the first stop and discard stopped paths. This is a marginal bound
+at the first input, without conditioning on a future successful transcript.
+Interleaved later queries can reveal these same function values or cause
+the adversary to abandon the run. They cannot change its values. Reusing
+the start input reuses the whole run.
+
+Apply this argument separately at each first input. In the earlier
+algebraic stage multiple tests within a run must be bounded jointly,
+for example by summing their conditional degree bounds. For the last run
+use the preceding two-case argument. A union bound over at most $u$ starts
+now accounts for all attempts, including every verified output.
+Outside the charged events a successful transcript gives the witness by
+\S\ref{sec:binius-zk-snark} and Theorem~\ref{thm:grouped-opening}.
+The extractor replays the verifier from the trace, reconstructs the first
+native data row as above, uniquely decodes it, undoes the permutation,
+unpacks and checks the witness. It needs no new oracle queries or rewinding.
+\end{proof}
+
+\paragraph{Numerical range.}
+Take $|K|=2^{128}$, $\mathcal R=4$, $N\le2^{24}$ and $\mu=142$.
+Suppose at most one root appears in each observation, $J=4$, and each
+earlier run consumes at most 20 field draws with conditional charge at
+most $(2^{26}+2)/|K|$ per draw, including all tests sharing that draw.
+A vector test may instead be charged once at its total degree.
+Then
+\[
+  |K|\varepsilon_{\rm pre}\le 20(2^{26}+2)
+     <\left\lfloor 2^{128}(5/8)^{142}\right\rfloor
+     =3\,522\,101\,828.
+\]
+Thus $\max\{\varepsilon_{\rm pre},\varepsilon_{\rm g}\}=(5/8)^{142}$.
+For $u\le2^{64}$ the hash term is at most $3\cdot 2^{-128}<(5/8)^{142}$.
+The knowledge bound is $(u+1)(5/8)^{142}$ for each fixed circuit
+meeting these conditions.
+
+\subsection{Simulation with the same schedule}
+\label{app:grouped-simulation}
+
+Use the independently uniform prover coins and algebraic simulator of
+\S\ref{sec:binius-zk-snark} and the separated oracle domains above.
+The first observation contains a fresh uniform 256-bit nonce in a fixed
+slot. Only the simulator may program fresh oracle inputs. Let $k$ count all 256-bit transcript answers consumed after
+initialization, including continuations and partially consumed blocks.
+Let $u$ bound the full experiment's table entries, including programmed
+entries and other proofs. Let $N_{\rm nat}$ be the total number of native columns
+of the masked inputs, before duplication.
+
+\begin{theorem}[Simulation with full digest blocks]
+\label{thm:grouped-simulation}
+For $t$ adaptive proof requests the distinguishing advantage in the
+classical programmable random-oracle model is at most
+\[
+  t\left(\frac{4\ell_M+4}{2^{128}}+
+     \frac{u}{2^{128}}\left(1+\frac{N_{\rm nat}^2}{2^{129}}\right)
+     +\frac{N_{\rm nat}^2}{2^{257}}+\frac{ku}{2^{256}}\right).
+\]
+Here $\ell_M$ is the log row count of the wrapper. A pad of $\mu+1$
+coordinates suffices for each masked input.
+\end{theorem}
+
+\begin{proof}
+Replace one proof at a time, keeping the previous history and allowing
+subsequent oracle and proof calls. First work with the honest prover.
+Read $H_T(\emptyset)$ normally. Replace the subsequent transcript answers
+by independent uniform 256-bit blocks, using the same byte schedule and
+installing each block at its prescribed input. Abort on a previously
+defined input. Until this event, lazy sampling gives the honest experiment.
+
+The first input hits a defined point with probability at most $u/2^{256}$
+by the nonce. Each later input starts with the entire preceding block.
+Just before drawing that block, at most $u$ prefixes of defined transcript
+inputs or of the input about to receive this block need to be avoided.
+The block is fresh at that time. The only transcript calls within proof
+generation are the prescribed chain, and the other hash domains are
+separate. Thus the same bound holds even if the new message depends on
+the preceding block. A union bound costs $ku/2^{256}$.
+This argument includes $H_T(d)$ at continuations and works when the last
+field sample and the first four indices use the same digest.
+
+Equivalently, presample all blocks, form the honest algebraic and Merkle
+transcript with the parsed coins, then install the answers in order with
+the same abort rule. There is no intervening access to $H_T$ in this
+experiment. The parsed coins have exactly the independent public-coin
+distribution. Keep the entire blocks, including the discarded index bits
+and unused suffixes.
+
+Next apply the unopened-leaf replacement of \S\ref{sec:batched-zk-basefold}
+to this honest algebraic view. The extra commitment $B_0$, every later
+boundary word and the full terminal vector are computed from the blends
+and public coins. Hash their leaves and internal nodes honestly. Only
+the masked inputs require the replacement, with one native column per
+query, counting a repeated position just once. Lemma~\ref{lem:pad-independence}
+therefore applies with $q=\mu$. The bound for other distinct leaf inputs
+includes existing queries and later queries in the hybrid. With $N_{\rm nat}$
+native columns and at most $u$ such inputs the cost is the two middle
+terms in parentheses.
+
+Finally replace the algebraic view by the simulator of
+\S\ref{sec:binius-zk-snark}, using the same parsed coins. It samples the
+blends, computes the mask claim from the targets, forms the grouped words
+and samples each distinct opened native pair once. The cost, including
+the zero mask challenge, is $(4\ell_M+4)/2^{128}$. The unused random bits
+can be carried along independently. Constructing the remaining hashes,
+programming the full blocks, aborting on conflicts and continuing the
+experiment are common randomized postprocessing. Thus no freshness
+assumption on a simulated earlier message conditional on future challenges
+is needed. Summing over the $t$ replacements proves the claim.
+\end{proof}
+
+For $\ell_M=19$, $N_{\rm nat}\le2^{28}$, $k\le2^{55}$ and $u\le2^{64}$ this gives
+$t(u+81)/2^{128}$. This is a protocol bound with uniform coins. An
+implementation that expands short seeds for pads, masks or other prover
+coins also needs the distinguishing cost of replacing those streams by
+uniform randomness.
 
 \printbibliography
 
