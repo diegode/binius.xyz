@@ -2372,11 +2372,16 @@ meeting these conditions.
 
 Use the independently uniform prover coins and algebraic simulator of
 \S\ref{sec:binius-zk-snark} and the separated oracle domains above.
-The first observation contains a fresh uniform 256-bit nonce in a fixed
-slot. Only the simulator may program fresh oracle inputs. Let $k$ count all 256-bit transcript answers consumed after
-initialization, including continuations and partially consumed blocks.
-Let $u$ bound the full experiment's table entries, including programmed
-entries and other proofs. Let $N_{\rm nat}$ be the total number of native columns
+The first observation contains, at a fixed offset, the Merkle root of the
+first masked input, computed with a fresh pad and mask for this proof.
+Serialize each data--mask pair injectively. The transcript may also
+include an independently sampled nonce in a separate fixed slot.
+Only the simulator may program fresh oracle inputs. Let $k$ count all
+256-bit transcript answers consumed after initialization, including
+continuations and partially consumed blocks. Let $u$ bound the total
+number of distinct table entries across all three domains in each
+experiment, including prover queries, programming and other proofs.
+Let $N_{\rm nat}$ be the total number of native columns
 of the masked inputs, before duplication.
 
 \begin{theorem}[Simulation with full digest blocks]
@@ -2400,14 +2405,34 @@ by independent uniform 256-bit blocks, using the same byte schedule and
 installing each block at its prescribed input. Abort on a previously
 defined input. Until this event, lazy sampling gives the honest experiment.
 
-The first input hits a defined point with probability at most $u/2^{256}$
-by the nonce. Each later input starts with the entire preceding block.
+Fix the history just after reading $H_T(\emptyset)$ and before sampling
+the pad and mask. We call the table entries already present at this point
+\emph{old}. Let $b$ be the total number of old $H_C$ and $H_T$ entries.
+Form a set $D$ from the left child digest of each old compression input
+and the 256 bits at the root offset of each old transcript input long
+enough to contain them. Thus $|D|\le b$.
+
+If the first challenge input is old, the root lies in $D$. Follow the
+leftmost path down the tree. At each old compression input the left
+child again lies in $D$. Hence either a new $H_C$ or $H_L$ answer
+lies in $D$, or the leftmost leaf input is old. At most $u$ new answers are
+sampled while building the tree. Each is uniform at its first use,
+so the probability that any hits $D$ is at most $ub/2^{256}$, even
+if some answers are reused within the tree. The leftmost leaf is
+uniform on $K^2$ given the history. Indeed, the constant coefficient
+of the data polynomial is a fresh pad element and that of the mask
+polynomial is independently uniform. Both enter their evaluations with
+coefficient one. Thus its serialized input is old with probability
+at most $u/2^{256}$.
+
+Each later input starts with the entire preceding block.
 Just before drawing that block, at most $u$ prefixes of defined transcript
 inputs or of the input about to receive this block need to be avoided.
 The block is fresh at that time. The only transcript calls within proof
 generation are the prescribed chain, and the other hash domains are
-separate. Thus the same bound holds even if the new message depends on
-the preceding block. A union bound costs $ku/2^{256}$.
+separate. Each later input therefore costs at most $u/2^{256}$ even
+if the new message depends on the preceding block. The total cost
+of programming the $k$ blocks is at most $(ku+ub)/2^{256}$.
 This argument includes $H_T(d)$ at continuations and works when the last
 field sample and the first four indices use the same digest.
 
@@ -2424,10 +2449,19 @@ boundary word and the full terminal vector are computed from the blends
 and public coins. Hash their leaves and internal nodes honestly. Only
 the masked inputs require the replacement, with one native column per
 query, counting a repeated position just once. Lemma~\ref{lem:pad-independence}
-therefore applies with $q=\mu$. The bound for other distinct leaf inputs
-includes existing queries and later queries in the hybrid. With $N_{\rm nat}$
-native columns and at most $u$ such inputs the cost is the two middle
-terms in parentheses.
+therefore applies with $q=\mu$. For the same fixed history, the number
+of other distinct leaf inputs, including earlier and later queries,
+is at most $u-b$ since the $b$ old entries belong to the other two domains.
+Write $\zeta_{\textsf{MT}}$ for the bound of
+\S\ref{sec:batched-zk-basefold} with $N=N_{\rm nat}$. We may take
+$u\le 2^{128}$ since otherwise the theorem is trivial. Thus
+\[
+  \zeta_{\textsf{MT}}(u-b)+\frac{ub}{2^{256}}
+  \le \zeta_{\textsf{MT}}(u-b)+\frac{b}{2^{128}}
+  \le \zeta_{\textsf{MT}}(u).
+\]
+This accounts for the first root and the unopened leaves together,
+uniformly over the history.
 
 Finally replace the algebraic view by the simulator of
 \S\ref{sec:binius-zk-snark}, using the same parsed coins. It samples the
