@@ -1691,7 +1691,7 @@ For unsalted Merkle commitments, first keep the honest algebraic view and replac
 \[
   \zeta_{\textsf{MT}}(T)=\frac{T}{|K|}\Bigl(1+\frac{N^2}{2|K|}\Bigr)+\frac{N^2}{2|K|^2}
 \]
-for one proof. This adapts the position-tagged leaf simulation of \cite[Lemmas~B.1--B.2]{cryptoeprint:2026/391} to a hash that omits the position. It assumes a separately modeled leaf oracle and the usual BCS programming of fresh challenge inputs. Applying the estimate to a concrete shared hash or seeded masks requires accounting for those choices.
+for one proof. This adapts the position-tagged leaf simulation of \cite[Lemmas~B.1--B.2]{cryptoeprint:2026/391} to a hash that omits the position. This argument assumes a separate leaf oracle and fresh challenge inputs for BCS programming. For the grouped schedule, \S\ref{app:grouped-simulation} also proves a bound when leaves and transcript inputs share a random oracle. Seeded masks require separate accounting.
 
 \subsection{Compiling Binius64 to a ZK-SNARK}
 \label{sec:binius-zk-snark}
@@ -2228,12 +2228,17 @@ samples between observations.
 
 \paragraph{Model and framing.}
 Fix one circuit, public input layout and verifier schedule. Instances may be
-chosen adaptively. Use three independent 256-bit random functions $H_T,H_L,H_C$
-for transcript hashes, hashes of serialized leaves and compression of two
-ordered child digests. Equivalently, use disjoint domains of one random
-oracle. For a tagged SHA-256 implementation this idealizes the two tagged
-hashes and the fixed-IV compression operation separately. Independence of
-the compression operation is a modeling assumption.
+chosen adaptively. Write $H_T$ for transcript hashing, $H_L$ for hashing
+serialized leaves and $H_C$ for compression of ordered pairs of child digests.
+All outputs have 256 bits. In the separated model the three functions are
+independent, as for disjoint domains of a random oracle. In the shared model
+$H_T=H_L=H$, a single random function on byte strings. Equal inputs then
+receive the same answer in either role. In both models we idealize the
+fixed-IV compression $H_C$ as an independent random function.
+
+Our treatment of a shared random oracle for transcript and leaf hashing
+is inspired by the ROM analysis of Botta and Ragnoli%
+~\cite[Sections~5.5--5.6 and Appendix~A.3]{cryptoeprint:2026/3591}.
 
 Initialize $d=H_T(\emptyset)$ and $c=0$. After absorbing bytes $M$,
 start the next run with
@@ -2281,9 +2286,10 @@ $\varepsilon_{\rm pre}$ per run up to the opening. This means that, given the ea
 far, failures of extraction leave a false target or an undecodable input
 unless a charged prefix event has occurred. Use separate runs for
 the power batch, mask, and each subsequent field draw, with the final run
-as above. In the classical model just specified, let $u$ bound all distinct
+as above. In either classical model, let $u$ bound the number of distinct
 oracle inputs including initialization and verification of the full output
-list. Exclude programming and proof oracles. A single straight-line extractor
+list. Count a shared input once, regardless of its uses. Exclude
+programming and proof oracles. A single straight-line extractor
 given that list and the ordered trace fails on some accepted output with
 probability at most
 \[
@@ -2293,12 +2299,22 @@ probability at most
 \end{theorem}
 
 \begin{proof}
-Consider first occurrences of oracle inputs in order, including those
-first evaluated by the verifier. Record both child digests in a compression
-input, the predecessor digest in a transcript input (if present), and any
-roots in a parsed observation. There are at most $a$ such references per
-input. Record the predecessor even if it is still unknown. Leaf inputs
-and the initialization input need no references.
+Process each distinct input at its first occurrence, including in
+verification. A compression input contributes its two children as
+references. For every input to $H_T$, record the first 32 bytes as a
+possible predecessor if the input has exactly 32 or at least 40 bytes.
+Do this even if the predecessor is unknown. If the preceding history
+already permits parsing the observation, also record all its roots.
+
+In the shared model apply this rule to \emph{every} query to $H$,
+including one first made to hash a leaf. Conversely, retain every
+entry of $H$ for possible use as a leaf at the prescribed tree depth.
+The leaf role adds no references. There are still at most
+$a=\max\{2,1+R\}$ references per input. The verifier schedule fixes
+the number of continuations, so parsing from a given preceding history
+does not depend on the purpose of the query. In particular a 32-byte
+input first used as a masked leaf already records the possible
+continuation's predecessor.
 
 Declare a hash failure when a new answer equals a previous answer or any
 reference recorded up to and including this input. For input number $i$
@@ -2314,6 +2330,8 @@ unparseable history cannot become usable later.
 At the first use of a root in a transcript input, follow its earlier
 compression and leaf entries to the specified depth, using the fixed
 serialization and filling unknown or ill-typed subtrees with zeros.
+At a leaf use the entire preimage of its digest even if that same input
+is a valid transcript point. The tree shape fixes the required type.
 This defines a full oracle at that prefix. An accepting authentication
 must agree with it on every opened symbol. A different definition would
 require a repeated answer, or a new answer equal to an already recorded
@@ -2324,7 +2342,8 @@ revealed after sampling.
 Now fix the history and input just before the first evaluation of a valid
 run start. In the underlying random function, expose its answer and look
 ahead along $d\mapsto H_T(d)$ for exactly the required number of blocks.
-Stop if the next continuation input is already in the preceding table or
+Stop if the next continuation input is already in the preceding
+$H_T$ table (including all earlier $H$ queries in the shared model) or
 in this look-ahead. For a run used by an accepting transcript, such a stop
 would entail a hash failure. Indeed a continuation already in the preceding table
 would have recorded a digest before its first production, and revisiting
@@ -2370,111 +2389,198 @@ meeting these conditions.
 \subsection{Simulation with the same schedule}
 \label{app:grouped-simulation}
 
-Use the independently uniform prover coins and algebraic simulator of
-\S\ref{sec:binius-zk-snark} and the separated oracle domains above.
-The first observation contains, at a fixed offset, the Merkle root of the
-first masked input, computed with a fresh pad and mask for this proof.
-Serialize each data--mask pair injectively.
-Only the simulator may program fresh oracle inputs. Let $k$ count all
-256-bit transcript answers consumed after initialization, including
-continuations and partially consumed blocks. Let $u$ bound the total
-number of distinct table entries across all three domains in each
-experiment, including prover queries, programming and other proofs.
-Let $N_{\rm nat}$ be the total number of native columns
-of the masked inputs, before duplication.
+Assume $\mu\ge1$ and use the independently uniform prover coins and
+algebraic simulator of \S\ref{sec:binius-zk-snark}. The first observation
+contains, at a fixed offset, the Merkle root of the first masked input,
+computed with a fresh pad and mask for this proof. Encode each native
+data--mask pair injectively. The algebraic prover uses the prescribed
+public coins and does not otherwise depend on hash values. Only the
+simulator may program fresh inputs.
+
+Let $k$ count all 256-bit transcript answers after initialization,
+including continuations and partially consumed blocks. Let $u$ bound the
+total number of distinct oracle inputs in each experiment and hybrid,
+including initialization, prover calls, attempted programming and other
+proofs. Count all proposed inputs even on abort, and count a shared input
+once. Let $N_{\rm nat}$ count native columns before duplication, and let
+$N_{\rm fold}$ count the leaves of all $B_{b_i}$, including $T$.
+
+For the shared model assume the following layout. A native leaf takes
+32 bytes. The first 32 bytes of each folded leaf are an injective
+encoding of two field symbols at distinct positions of its word. All
+aligned blocks have at least two symbols since the gaps and $h$ are
+positive. Number the $m$ real inputs $0,\ldots,m-1$ before appending
+zero rows, and write
+$\kappa=\lceil\log_2 m\rceil$. Define
+\[
+  \Delta = k\bigl(N_{\rm nat}+(\kappa+1)N_{\rm fold}\bigr)
+            +\binom{\kappa}{2}+\kappa\boldsymbol{\ell}
+\]
+in the shared model and $\Delta=0$ in the separated model.
 
 \begin{theorem}[Simulation with full digest blocks]
 \label{thm:grouped-simulation}
-For $t$ adaptive proof requests the distinguishing advantage in the
-classical programmable random-oracle model is at most
+For $t$ adaptive proof requests in either classical programmable
+random-oracle model, if $\Delta\le 2^{128}$ the distinguishing advantage
+is at most
 \[
   t\left(\frac{4\ell_M+4}{2^{128}}+
      \frac{u}{2^{128}}\left(1+\frac{N_{\rm nat}^2}{2^{129}}\right)
      +\frac{N_{\rm nat}^2}{2^{257}}+\frac{ku}{2^{256}}\right).
 \]
+For larger $\Delta$ add $t(\Delta-2^{128})/2^{256}$.
 Here $\ell_M$ is the log row count of the wrapper. A pad of $\mu+1$
 coordinates suffices for each masked input.
 \end{theorem}
 
 \begin{proof}
-Replace one proof at a time, keeping the previous history and allowing
-subsequent oracle and proof calls. First work with the honest prover.
-Read $H_T(\emptyset)$ normally. Replace the subsequent transcript answers
-by independent uniform 256-bit blocks, using the same byte schedule and
-installing each block at its prescribed input. Abort on a previously
-defined input. Until this event, lazy sampling gives the honest experiment.
+Replace one proof at a time. Fix the history through the current request
+and the ordinary read of $d_0=H_T(\emptyset)$, before sampling fresh
+prover coins. Call entries present at this point \emph{old}. All bounds
+below are uniform in this history. Write $S=|K|=2^{128}$.
 
-Fix the history just after reading $H_T(\emptyset)$ and before sampling
-the pad and mask. We call the table entries already present at this point
-\emph{old}. Let $b$ be the total number of old $H_C$ and $H_T$ entries.
-Form a set $D$ from the left child digest of each old compression input
-and the 256 bits at the root offset of each old transcript input long
-enough to contain them. Thus $|D|\le b$.
+\paragraph{Deferred programming.}
+Presample independent uniform blocks $d_1,\ldots,d_k$ and parse them by
+the verifier's byte schedule. Retain unused bits. If $\gamma=0$, return
+$\bot$ immediately. Otherwise run the honest algebraic prover with these
+coins and build its Merkle trees with the existing oracles. Compute
+the prescribed inputs $x_1,\ldots,x_k$, where
+$x_i$ begins with $d_{i-1}$, including $x_i=d_{i-1}$ at a continuation.
+A conflict means a repeat among the $x_i$, a hit on an old $H_T$ entry,
+or, in the shared model, equality of an $x_i$ and a leaf input of this
+proof. On a conflict return $\bot$ without programming.
+Otherwise install all $H_T(x_i)=d_i$ and return the proof.
 
-If the first challenge input is old, the root lies in $D$. Follow the
-leftmost path down the tree. At each old compression input the left
-child again lies in $D$. Hence either a new $H_C$ or $H_L$ answer
-lies in $D$, or the leftmost leaf input is old. At most $u$ new answers are
-sampled while building the tree. Each is uniform at its first use,
-so the probability that any hits $D$ is at most $ub/2^{256}$, even
-if some answers are reused within the tree. The leftmost leaf is
-uniform on $K^2$ given the history. Indeed, the constant coefficient
-of the data polynomial is a fresh pad element and that of the mask
-polynomial is independently uniform. Both enter their evaluations with
-coefficient one. Thus its serialized input is old with probability
-at most $u/2^{256}$.
+Compare complete traces as in~\cite[Appendix~A.3]{cryptoeprint:2026/3591}.
+On a successful trace each $d_i$ replaces one fresh lazy answer at an
+input used nowhere else in constructing the proof. Thus for fixed prover
+coins and specified answers both orders give the same probability,
+one factor $2^{-256}$ per distinct new entry, and the same final tables.
+This comparison allows arbitrary subsequent calls. It suffices to bound
+the abort probability in the presampled experiment. Charge $1/S$ for
+$\gamma=0$ and bound the other events without conditioning on success.
 
-Each later input starts with the entire preceding block.
-Just before drawing that block, at most $u$ prefixes of defined transcript
-inputs or of the input about to receive this block need to be avoided.
-The block is fresh at that time. The only transcript calls within proof
-generation are the prescribed chain, and the other hash domains are
-separate. Each later input therefore costs at most $u/2^{256}$ even
-if the new message depends on the preceding block. The total cost
-of programming the $k$ blocks is at most $(ku+ub)/2^{256}$.
-This argument includes $H_T(d)$ at continuations and works when the last
-field sample and the first four indices use the same digest.
+\paragraph{Old inputs and repeats.}
+Let $b$ count old compression entries and old $H_T$ entries long enough
+to contain the first root at its prescribed offset. Form $D$ from the
+left child of each such compression input and the 256 bits at that
+offset of each such $H_T$ input. Thus $|D|\le b$.
 
-Equivalently, presample all blocks, form the honest algebraic and Merkle
-transcript with the parsed coins, then install the answers in order with
-the same abort rule. There is no intervening access to $H_T$ in this
-experiment. The parsed coins have exactly the independent public-coin
-distribution. Keep the entire blocks, including the discarded index bits
-and unused suffixes.
+If $x_1$ is old, the root lies in $D$. Follow the leftmost path.
+At each old compression input the left child again lies in $D$.
+Hence either a new compression or leaf answer hits $D$, or the leftmost
+leaf input is old. The first event costs at most $ub/S^2$ by lazy
+sampling, including reuse of new entries within the tree. The second costs at most $u/S^2$ since the independent
+constant coefficients of the padded data and mask polynomials make
+this leaf uniform on $K^2$.
 
-Next apply the unopened-leaf replacement of \S\ref{sec:batched-zk-basefold}
-to this honest algebraic view. The extra commitment $B_0$, every later
-boundary word and the full terminal vector are computed from the blends
-and public coins. Hash their leaves and internal nodes honestly. Only
-the masked inputs require the replacement, with one native column per
-query, counting a repeated position just once. Lemma~\ref{lem:pad-independence}
-therefore applies with $q=\mu$. For the same fixed history, the number
-of other distinct leaf inputs, including earlier and later queries,
-is at most $u-b$ since the $b$ old entries belong to the other two domains.
-Write $\zeta_{\textsf{MT}}$ for the bound of
-\S\ref{sec:batched-zk-basefold} with $N=N_{\rm nat}$. We may take
-$u\le 2^{128}$ since otherwise the theorem is trivial. Thus
+For $i>1$, an old input or a repeat requires $d_{i-1}$ to equal the
+32-byte prefix of an old input or one of $d_0,\ldots,d_{i-2}$.
+These at most $u$ distinct prefixes are fixed before drawing $d_{i-1}$,
+regardless of the messages formed later. The total cost for old inputs
+and repeats is at most $(ku+ub)/S^2$.
+
+\paragraph{Leaf inputs of this proof.}
+Only the shared model needs this step. We bound the probability of
+a match and $\gamma\ne0$ by $\Delta/S^2$. Fixing the blocks fixes all
+prefixes $d_{i-1}$. Given these blocks and the source execution, the
+independently sampled pads and masks retain their original distribution.
+Each native pair is uniform on $K^2$ by the constant-coefficient argument.
+Matching any prefix therefore costs at most $kN_{\rm nat}/S^2$ in total.
+For folded leaves we use two symbols to bound the probability of
+a match with a full digest, including at a continuation. We do this
+before revealing any openings.
+
+Write $\zeta$ for the index challenges, $\eta_0,\eta_1,\ldots$ for the
+subsequent code-fold challenges in order and
+$w_r=\mle{\eq}_{\kappa}(r,\zeta)$ for the weight of input $r$.
+Fix a real row $r_*$ of maximal dimension.
+Its weight $w_*=w_{r_*}$ vanishes with probability
+at most $\kappa/S$ over the blocks. For any fixed blocks with
+$\gamma w_*\ne0$, the blended row $M_{r_*}^{\gamma}$ is uniform
+independently of the other blended rows. Thus the message of $B_0$
+is uniform, since this row needs no lift. Each binary restriction
+maps a full message space onto the next one for every fixed challenge
+(the two interpolation weights sum to one). At every boundary the
+remaining code dimension is at least $2^h\ge2$. Hence evaluations at
+any two distinct positions are jointly uniform by interpolation.
+For each folded leaf and each $x_i$ the probability of matching its
+32-byte prefix in this case is at most $1/S^2$.
+
+For the case $w_*=0$ we bound two exceptional events over the original
+blocks. Two or more coordinates of $\zeta$ equal one with probability
+at most $\binom{\kappa}{2}/S^2$. Also $w_*=0$ and some $\eta_j=1$
+with probability at most $\kappa\boldsymbol{\ell}/S^2$ by independence.
+Outside these events choose the index supported exactly on the coordinates
+of $\zeta$ equal to one. This is a real row $r$ since indices
+$0,\ldots,m-1$ include zero and every unit vector, and $w_r\ne0$.
+For the remaining blocks with $\gamma\ne0$ the first symbol of each
+folded leaf is uniform. Varying entry zero of $M_r^\gamma$ changes
+only the constant coefficient after lifting and folding, with multiplier
+$w_r\prod_{j<b_i}(1-\eta_j)$ in $B_{b_i}$ by
+\eqref{eq:zeropad-msb-mle} and the bit-reversed encoding.
+This multiplier is nonzero. The conditional match probability is thus
+at most $1/S$ per pair of leaf and transcript input. Multiplying by
+$\Pr[w_*=0]\le\kappa/S$ and adding the preceding cases gives the
+claimed bound. No independence between different leaves is needed.
+
+\paragraph{Unopened native leaves.}
+Still using the honest algebraic view, give each unopened native leaf
+an independent uniform digest without reading or updating its input.
+Hash opened pairs, folded leaves and inner nodes normally. Check the
+same programming conflicts against the resulting visible table.
+A query opens at most one column per masked input, so
+Lemma~\ref{lem:pad-independence} applies with $q=\mu$.
+
+To compare the two experiments, couple the omitted entries to the
+independent digests. Apart from duplicate native pairs, the first
+difference requires another use of an omitted input. Count old entries,
+all visible reads and attempted writes (including continuations in the
+shared model), and all subsequent calls. In the experiment omitting the
+entries, these inputs are determined by the blocks, the exposed view,
+the history and independent randomness. In particular no check for a
+programming conflict consults an omitted entry. For a fixed exposed
+view with $\gamma\ne0$, each such string hits an unopened column with
+probability at most $M/S$, where $M$ is the largest multiplicity of a
+blended value. This follows from the disjoint lines in
+\S\ref{sec:batched-zk-basefold}. Sum over these strings without
+conditioning on earlier misses, then average using
+$\mathbb{E}[M]\le1+N_{\rm nat}^2/(2S)$. The duplicate-pair term is
+unchanged.
+
+In the separated model the $b$ old entries and initialization lie
+outside the leaf domain. In the shared model a masked leaf has 32 bytes,
+whereas the first root slot ends at byte 72 or later and initialization
+uses the empty string. Compression remains separate. Thus in either case
+at most $u-b-1$ distinct inputs need counting. Write $\zeta_{\textsf{MT}}$ for the
+bound of \S\ref{sec:batched-zk-basefold} with $N=N_{\rm nat}$.
+We may assume $u\le S$ since otherwise the theorem is trivial. Hence
 \[
-  \zeta_{\textsf{MT}}(u-b)+\frac{ub}{2^{256}}
-  \le \zeta_{\textsf{MT}}(u-b)+\frac{b}{2^{128}}
-  \le \zeta_{\textsf{MT}}(u).
+  \zeta_{\textsf{MT}}(u-b-1)+\frac{ub+\Delta}{S^2}
+  \le \zeta_{\textsf{MT}}(u)+\frac{\max\{0,\Delta-S\}}{S^2},
 \]
-This accounts for the first root and the unopened leaves together,
-uniformly over the history.
+since each unit of the leaf budget contributes at least $1/S$.
 
+\paragraph{Algebraic simulation.}
 Finally replace the algebraic view by the simulator of
 \S\ref{sec:binius-zk-snark}, using the same parsed coins. It samples the
 blends, computes the mask claim from the targets, forms the grouped words
-and samples each distinct opened native pair once. The cost, including
-the zero mask challenge, is $(4\ell_M+4)/2^{128}$. The unused random bits
-can be carried along independently. Constructing the remaining hashes,
-programming the full blocks, aborting on conflicts and continuing the
-experiment are common randomized postprocessing. Thus no freshness
-assumption on a simulated earlier message conditional on future challenges
-is needed. Summing over the $t$ replacements proves the claim.
+and samples each distinct opened native pair once. The source simulation
+costs $(4\ell_M+3)/S$ on average. Together with the single charge for
+$\gamma=0$ above, this gives $(4\ell_M+4)/S$. Unused random bits
+can be carried along independently. Applying the same hashing, conflict
+checks and programming to this simulated view gives a simulator that
+needs no witness. These steps and the continuation of the experiment
+are common randomized postprocessing. Thus no freshness assumption on a
+simulated earlier message conditional on future challenges is needed.
+Summing over the $t$ replacements proves the claim.
 \end{proof}
 
-For $\ell_M=19$, $N_{\rm nat}\le2^{28}$, $k\le2^{55}$ and $u\le2^{64}$ this gives
+The folded trees have at most $N/2+N/4+\cdots\le N$ leaves in total,
+as every block has at least two symbols. Since $N\le N_{\rm nat}$,
+for $N_{\rm nat}\le2^{28}$ and $k\le2^{55}$ we have
+$\kappa,\boldsymbol{\ell}\le28$ and $\Delta<2^{88}$.
+Thus for $\ell_M=19$ and $u\le2^{64}$ the bound in either model is
 $t(u+81)/2^{128}$. This is a protocol bound with uniform coins. An
 implementation that expands short seeds for pads, masks or other prover
 coins also needs the distinguishing cost of replacing those streams by
