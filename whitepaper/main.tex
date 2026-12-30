@@ -1584,7 +1584,7 @@ with $e_k$ the indicator of the key's index in $z_{\textsf{pre}}$ and the public
 \subsection{Batched ZK BaseFold}
 \label{sec:batched-zk-basefold}
 
-The compiler of \S\ref{sec:liop-to-snark} is not zero-knowledge: BaseFold's query phase reveals codeword symbols of the committed oracles, and its folding phase reveals sumcheck round polynomials and folded codewords that depend on those oracles. We now give an \emph{alternate} compiler, \emph{Batched ZK BaseFold}, with the stronger guarantee that whenever the source LIOP is honest-verifier zero-knowledge (HVZK), the compiled interactive proof is HVZK as well -- and hence, after Fiat--Shamir, a non-interactive zero-knowledge argument in the random oracle model. It follows the construction of Diamond~\cite{Diamond:2025ac}, itself inspired by the low-degree-test masking technique of Aurora~\cite{Ben-Sasson:2019ab}, adapted to the batched setting of \S\ref{sec:batched-basefold}, and it replaces the Batched BaseFold instantiation of Stage~1 in the compiler of \S\ref{sec:liop-to-snark}, leaving the BCS and Fiat--Shamir stages untouched. It also merges the oracles of each interaction round into one commitment and accepts any number of queries, each spanning any number of oracles.
+The compiler of \S\ref{sec:liop-to-snark} is not zero-knowledge: BaseFold's query phase reveals codeword symbols of the committed oracles, and its folding phase reveals sumcheck round polynomials and folded codewords that depend on those oracles. We now give an \emph{alternate} compiler, \emph{Batched ZK BaseFold}, with the stronger guarantee that whenever the source LIOP is honest-verifier zero-knowledge (HVZK), the compiled interactive proof is HVZK as well. Zero knowledge after Fiat--Shamir also requires simulating the Merkle openings and justifying transcript programming in the random oracle model. It follows the construction of Diamond~\cite{Diamond:2025ac}, itself inspired by the low-degree-test masking technique of Aurora~\cite{Ben-Sasson:2019ab}, adapted to the batched setting of \S\ref{sec:batched-basefold}, and it replaces the Batched BaseFold instantiation of Stage~1 in the compiler of \S\ref{sec:liop-to-snark}, leaving the BCS and Fiat--Shamir stages untouched. It also merges the oracles of each interaction round into one commitment and accepts any number of queries, each spanning any number of oracles.
 
 \paragraph{Input.}
 The source LIOP's prover sends oracles $\pi_i \in K^{n_i}$ with variable counts $\ell_i = \lceil \log_2 n_i \rceil$, each flagged \emph{witness-dependent} or not (an oracle fixed by the public instance, such as a precomputed table, is not), and its verifier closes with linear queries (\S\ref{sec:liop})
@@ -1663,7 +1663,7 @@ After the last index bit, \S\ref{sec:binius64-snark} applies to the single remai
                 \left(\frac{1+1/\mathcal R}{2}\right)^\mu\right\}.
 \]
 
-The calculation above uses individual binary folds and a terminal constant. Appendix~\ref{app:grouped-basefold} proves the same opening bound for a schedule that authenticates one native column per masked input, commits at group boundaries and folds a fully authenticated terminal word. It also analyzes the chained query sampler and the corresponding simulation in Theorem~\ref{thm:grouped-simulation}.
+The calculation above uses individual binary folds and a terminal constant. Appendix~\ref{app:grouped-basefold} proves the same opening bound for a schedule that authenticates one native column per masked input, commits at group boundaries and folds a fully authenticated terminal word. For this schedule, \S\ref{app:grouped-simulation} combines the leaf bound below with the cost of programming the chained transcript for both shared and separate oracles.
 
 \paragraph{Zero knowledge.}
 Fix the merged oracles $M_r$ and condition on $\gamma \ne 0$, an event of probability $1 - 1/|K|$. For each masked round the map $\omega_r \mapsto M^\gamma_r = (1 - \gamma) M_r + \gamma\, \omega_r$ is a bijection, so $M^\gamma_r$ is uniform and independent of $M_r$; for an unmasked round $M^\gamma_r = M_r$ is public. The mask claim is not independent of the folded oracles: since $\sum_r \langle M_r, T_r \rangle = s$ in an honest run,
@@ -1687,11 +1687,15 @@ Each independent uniform mask makes its blend independent of the pads. After fix
 
 Given the source transcript and targets, the IOP simulator samples each masked blend uniformly, computes $s'$ from \eqref{eq:mask-claim}, and runs the folding phase on the blends. For each distinct opened native position it samples the data symbol once and obtains the mask symbol from the blend. The lemma gives the honest joint distribution for $\gamma\ne0$. The exceptional challenge contributes at most $1/|K|$ in addition to the source simulator's error.
 
-For unsalted Merkle commitments, first keep the honest algebraic view and replace each unopened masked input digest by an independent uniform digest. Hash opened columns, public oracles, folded words and internal nodes honestly. Write $N$ for the total number of native columns in the masked trees and $T$ for the number of other leaf-oracle calls, including the honest hashing of the other trees and previously defined inputs. Condition on $\gamma\ne0$, the blended words and the opened columns, as in the lemma. With simulated digests the calls are independent of the unopened columns. A call matches an unopened column only if it lies on that column's line, and lines for distinct blended values are disjoint. By the lemma each unopened column is uniform on its line, so a call matches with probability at most $m/|K|$, where $m$ is the largest number of unopened columns, over all masked trees, that share one blended value. Any two distinct native blended symbols agree with probability $1/|K|$: within a masked word this follows from pairwise independent evaluations of the uniform message, and across words from independent masks. Hence $\mathbb{E}[m]\le1+N^2/(2|K|)$. The two experiments also differ if two masked columns at distinct positions coincide, since equal leaf inputs must receive equal digests. Before the opening, the pads make the data symbols at two such positions uniform on $K^2$, and the masks do the same for their mask symbols, so a coincidence has probability at most $N^2/(2|K|^2)$. Outside these events, installing the simulated digests as the oracle's answers at the unopened columns makes the two experiments identical. The Merkle step thus adds at most
+For unsalted Merkle commitments, keep the honest algebraic view and assign each unopened masked column an independent uniform digest without accessing the oracle at its input. Hash opened columns, public oracles, folded words and internal nodes honestly. Let $N$ count all native columns in the masked trees. Let $T$ bound the number of distinct inputs to the leaf oracle in this experiment, including prior entries, subsequent queries and attempted writes. For a shared oracle this includes Fiat--Shamir queries and attempted programming. Inputs outside the image of the leaf encoding may be omitted.
+
+Fix the prior history and condition as in Lemma~\ref{lem:pad-independence} on the algebraic view with $\gamma\ne0$, including the blends and opened columns. Suppose that with simulated digests the inputs counted in $T$ are determined by this history, the exposed view and independent randomness. Each unopened column is uniform on its line, and lines for distinct blended values are disjoint. Thus each input hits an unopened column with probability at most $m/|K|$, where $m$ is the largest multiplicity of a blended value among unopened columns across all masked trees. Sum over these inputs without conditioning on earlier misses. Any two distinct native blended symbols agree with probability $1/|K|$ by pairwise independence within a word and independent masks across words. Since $m$ is at most one plus the number of agreeing pairs, $\mathbb{E}[m]\le1+N^2/(2|K|)$.
+
+Two distinct native columns can also have the same leaf input. Before opening, the pads make their data symbols uniform on $K^2$, and the independent masks do the same for their mask symbols. A union bound gives at most $N^2/(2|K|^2)$ for any such coincidence. Outside these events the simulated digests can be installed at the omitted inputs without changing any other access. The Merkle step thus adds at most
 \[
   \zeta_{\textsf{MT}}(T)=\frac{T}{|K|}\Bigl(1+\frac{N^2}{2|K|}\Bigr)+\frac{N^2}{2|K|^2}
 \]
-for one proof. This adapts the position-tagged leaf simulation of \cite[Lemmas~B.1--B.2]{cryptoeprint:2026/391} to a hash that omits the position. This argument assumes a separate leaf oracle and fresh challenge inputs for BCS programming. For the grouped schedule, \S\ref{app:grouped-simulation} also proves a bound when leaves and transcript inputs share a random oracle. Seeded masks require separate accounting.
+for one proof. This adapts the position-tagged leaf simulation of \cite[Lemmas~B.1--B.2]{cryptoeprint:2026/391} to a hash that omits the position. The cost of programming the Fiat--Shamir transcript must be bounded separately.
 
 \subsection{Compiling Binius64 to a ZK-SNARK}
 \label{sec:binius-zk-snark}
@@ -2532,28 +2536,20 @@ same programming conflicts against the resulting visible table.
 A query opens at most one column per masked input, so
 Lemma~\ref{lem:pad-independence} applies with $q=\mu$.
 
-To compare the two experiments, couple the omitted entries to the
-independent digests. Apart from duplicate native pairs, the first
-difference requires another use of an omitted input. Count old entries,
-all visible reads and attempted writes (including continuations in the
-shared model), and all subsequent calls. In the experiment omitting the
-entries, these inputs are determined by the blocks, the exposed view,
-the history and independent randomness. In particular no check for a
-programming conflict consults an omitted entry. For a fixed exposed
-view with $\gamma\ne0$, each such string hits an unopened column with
-probability at most $M/S$, where $M$ is the largest multiplicity of a
-blended value. This follows from the disjoint lines in
-\S\ref{sec:batched-zk-basefold}. Sum over these strings without
-conditioning on earlier misses, then average using
-$\mathbb{E}[M]\le1+N_{\rm nat}^2/(2S)$. The duplicate-pair term is
-unchanged.
+Apply the Merkle bound of \S\ref{sec:batched-zk-basefold} with
+$N=N_{\rm nat}$. In the experiment omitting the unopened inputs,
+the history, presampled blocks, exposed algebraic view and independent
+randomness determine all other accesses. In particular the simulator
+checks programming conflicts using only the visible table. In the shared
+model count transcript queries and attempted writes, including
+continuations. Subsequent calls can depend on the returned proof and
+visible oracle answers, which are determined by the same information.
 
 In the separated model the $b$ old entries and initialization lie
 outside the leaf domain. In the shared model a masked leaf has 32 bytes,
 whereas the first root slot ends at byte 72 or later and initialization
 uses the empty string. Compression remains separate. Thus in either case
-at most $u-b-1$ distinct inputs need counting. Write $\zeta_{\textsf{MT}}$ for the
-bound of \S\ref{sec:batched-zk-basefold} with $N=N_{\rm nat}$.
+at most $u-b-1$ distinct inputs need counting.
 We may assume $u\le S$ since otherwise the theorem is trivial. Hence
 \[
   \zeta_{\textsf{MT}}(u-b-1)+\frac{ub+\Delta}{S^2}
