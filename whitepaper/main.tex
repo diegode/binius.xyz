@@ -2374,8 +2374,7 @@ Use the independently uniform prover coins and algebraic simulator of
 \S\ref{sec:binius-zk-snark} and the separated oracle domains above.
 The first observation contains, at a fixed offset, the Merkle root of the
 first masked input, computed with a fresh pad and mask for this proof.
-Serialize each data--mask pair injectively. The transcript may also
-include an independently sampled nonce in a separate fixed slot.
+Serialize each data--mask pair injectively.
 Only the simulator may program fresh oracle inputs. Let $k$ count all
 256-bit transcript answers consumed after initialization, including
 continuations and partially consumed blocks. Let $u$ bound the total
