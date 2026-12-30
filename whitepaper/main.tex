@@ -91,6 +91,8 @@ The document develops Binius64 in layers, separating the information-theoretic p
 
 \S\ref{sec:ironspartan} specifies the \emph{IronSpartan LIOP}, a commit-and-prove argument for rank-one constraint systems. In \S\ref{sec:zk-compiler} the inner prover encrypts its messages with one-time pads and IronSpartan certifies that the inner verifier accepts. Batched ZK BaseFold masks the polynomial-commitment openings. \S\ref{sec:binius-zk-snark} simulates the ciphertexts and IronSpartan's exposed evaluations jointly, which gives end-to-end zero knowledge.
 
+\S\ref{sec:chip-dispatch} extends the constraint-system model with \emph{chip dispatch}. A composite constraint system is a directed acyclic graph of \emph{chips}, each an ordinary Binius64 constraint system augmented with calls to other chips, and each running over one or more \emph{instances}. Checking such a system splits into local constraint checking---the Binius64 LIOP run once per chip, over all of that chip's instances at once---and a chip-call reduction, a zerocheck that splits into claims on each chip's own constraint arrays, which join that chip's batch of operand columns at no extra sumcheck cost. The per-chip protocol carries the Phalanx uniformity optimization~\cite{cryptoeprint:2021/1263}: the instance axis is contracted analytically, so that both parties read a chip's wiring once rather than once per instance.
+
 This is a protocol specification rather than a self-contained cryptographic treatise. Our aim is to pin down the construction precisely enough to serve as the reference for an implementation, and to fill in the design choices and engineering details that sit between the academic results we build on and a working system. Where a security property follows from established, peer-reviewed work, we cite it and state how it is used rather than reprove it; the novel reductions are developed in full.
 
 \section{Preliminaries}
@@ -234,7 +236,7 @@ the bivariate $\mle{\eq}(0, X) = 1 - X$ for the current variable times the const
 \]
 where $R_F^{(i - \nu)}$ is the round polynomial of the original $n$-variate sumcheck on $F$ in its round $i - \nu$.
 \end{itemize}
-A polynomial entering the batch below the common variable count therefore costs only a string of trivial padding rounds before its ordinary sumcheck begins. Claims of differing lengths align on their \emph{low} variables: a claim on $\ell$ variables has them bound in the last $\ell$ rounds and closes at $r|_\ell \coloneqq (r_0, \ldots, r_{\ell - 1})$, the low $\ell$ coordinates of the common challenge vector $r$, so the output points of any two claims are nested, the shorter being a prefix of the longer. The document uses this padding twice: the constraint-index unification of \S\ref{sec:rz-unification} batches the constraint reductions' sumchecks this way, and its nested output points are what let the shift reduction serve every constraint array from a single tensor expansion; and the $\textsf{ZeroPadMSB}$ lift of \S\ref{sec:lifted-basefold} is the same padding applied to an oracle, by identity \eqref{eq:zeropad-msb-mle}, which is what lets Batched BaseFold (\S\ref{sec:batched-basefold}) bring oracles of unequal size to a common count.
+A polynomial entering the batch below the common variable count therefore costs only a string of trivial padding rounds before its ordinary sumcheck begins. Claims of differing lengths align on their \emph{low} variables: a claim on $\ell$ variables has them bound in the last $\ell$ rounds and closes at $r|_\ell \coloneqq (r_0, \ldots, r_{\ell - 1})$, the low $\ell$ coordinates of the common challenge vector $r$, so the output points of any two claims are nested, the shorter being a prefix of the longer. The document uses this padding twice: the constraint-index unification of \S\ref{sec:rz-unification} batches the constraint reductions' sumchecks this way, and its nested output points are what let the shift reduction serve every constraint array from a single tensor expansion; and the lift of \S\ref{sec:lifted-basefold} is the same device applied to an oracle, with the padding variables placed lowest and the indicator $\mle{\eq}_\nu(1^\nu, \cdot)$, by identity \eqref{eq:lift-mle}, which is what lets Batched BaseFold (\S\ref{sec:batched-basefold}) bring oracles of unequal size to a common count.
 
 The multiplicative analog of this padding---batching binary-tree grand-product arguments over trees of unequal depths---is developed in Appendix~\ref{app:padded-prodcheck}.
 
@@ -979,7 +981,7 @@ the outer shift ahead of the inner one, producing challenges $r_{o_2}, r_{o_1} \
 The verifier evaluates the first four factors on its own and outputs the single witness-evaluation claim $\mle{w}(r_j, r_y)$. This bit-level claim on the $\FF{2}$-valued witness is reduced to a linear query on the packed $K$-valued oracle $\pi$ in the ring-switching step of \S\ref{sec:ring-switching}.
 
 \paragraph{Verifier evaluations.}
-The factor $\mle{\delta}_D(r_{\widehat{i}}, r_i)$ is the inner product of the $64$ oblong weights $\bigl( \delta_D(r_{\widehat{i}}, \widehat{i}) \bigr)_{i \in \BB_6}$ (\S\ref{sec:oblong}) with $\textsf{TensorExpand}_6(r_i)$. The two shift-indicator factors are evaluations of the interpolated indicator, which \eqref{eq:shift-indicator-interpolation} expands into the eight succinct arithmetizations of \S\ref{sec:shift-indicators}, weighted by $\textsf{TensorExpand}_3$ of the operation challenge in the corresponding slot. For $\mle{Z}_\text{cons}(r^\star_x, r_y, r_{s_1}, r_{o_1}, r_{s_2}, r_{o_2})$ the straightforward sparse-evaluation algorithm runs in $O(n_\text{cons}) + O(\text{circuit size})$ time by iterating over the constraint lists; succinct verification is left for future work, following e.g.\ the Spark compiler of Setty~\cite{Setty:2020aa}. Because all four reductions have been brought to the unified point, one tensor expansion of $r^\star_x$ serves every constraint class: an array of $\ell_z$ constraint variables reads the intermediate stage $\textsf{TensorExpand}_{\ell_z}(r^\star_x|_{\ell_z})$ and contributes with its batching coefficient $\eta_z$.
+The factor $\mle{\delta}_D(r_{\widehat{i}}, r_i)$ is the inner product of the $64$ oblong weights $\bigl( \delta_D(r_{\widehat{i}}, \widehat{i}) \bigr)_{i \in \BB_6}$ (\S\ref{sec:oblong}) with $\textsf{TensorExpand}_6(r_i)$. The two shift-indicator factors are evaluations of the interpolated indicator, which \eqref{eq:shift-indicator-interpolation} expands into the eight succinct arithmetizations of \S\ref{sec:shift-indicators}, weighted by $\textsf{TensorExpand}_3$ of the operation challenge in the corresponding slot. For $\mle{Z}_\text{cons}(r^\star_x, r_y, r_{s_1}, r_{o_1}, r_{s_2}, r_{o_2})$ the straightforward sparse-evaluation algorithm runs in $O(n_\text{cons}) + O(\text{circuit size})$ time by iterating over the constraint lists; succinct verification is left for future work, following e.g.\ the Spark compiler of Setty~\cite{Setty:2020aa}. When the circuit repeats a subcircuit many times, the chip dispatch extension of \S\ref{sec:chip-dispatch} divides this cost by the repetition count, without making it succinct. Because all four reductions have been brought to the unified point, one tensor expansion of $r^\star_x$ serves every constraint class: an array of $\ell_z$ constraint variables reads the intermediate stage $\textsf{TensorExpand}_{\ell_z}(r^\star_x|_{\ell_z})$ and contributes with its batching coefficient $\eta_z$.
 
 \subsubsection{Prover Algorithm}
 \label{sec:shift-reduction-prover}
@@ -1168,7 +1170,7 @@ The LIOP could output the two queries $(t_\text{rs}, s_\text{rs})$ from ring-swi
 \[
   t(Y) \coloneqq t_\text{rs}(Y) + \xi \cdot t_\text{pub}(Y), \qquad s \coloneqq s_\text{rs} + \xi \cdot s_\text{pub},
 \]
-so that the LIOP's final linear query is $\sum_{y < n_\text{pack}} t(y) \cdot \pi(y) = s$. Both $t_\text{rs}$ and $t_\text{pub}$ are succinct and vanish above the oracle, so $t$ does too. The random batching contributes an additional $1/|K|$ to the soundness error.
+so that the LIOP's final linear query is $\langle \pi, t \rangle = s$. Both $t_\text{rs}$ and $t_\text{pub}$ are succinct and vanish above the oracle, so $t$ does too. The random batching contributes an additional $1/|K|$ to the soundness error.
 
 \section{Basic SNARK Compiler}
 \label{sec:basic-snark-compiler}
@@ -1183,7 +1185,7 @@ each of which is independent of the LIOP and applies uniformly to LIOPs with any
 \label{sec:liop-to-snark}
 
 \paragraph{Stage 1: LIOP \texorpdfstring{$\to$}{to} IOP via BaseFold.}
-An LIOP's verifier closes by issuing linear queries, each specified by a multilinear polynomial $t_j$ and target $s_j$ against an oracle $\pi_{i_j}$ (\S\ref{sec:liop}). To turn this into a standard IOP, in which the verifier issues point queries, we zero-extend each LIOP oracle $\pi_i \in K^{n_i}$ to the power-of-two length $2^{\ell_i}$ and encode the result as a codeword of a Reed--Solomon code over $K$. Since every operand vanishes above the oracle, $\langle \pi_i, t_{j, i} \rangle$ is unchanged by the extension, and henceforth we write $\pi_i \colon \BB_{\ell_i} \to K$ for the extended oracle. Each linear query then becomes an additional linear constraint on the codeword: the codeword is required not only to be a valid Reed--Solomon codeword but also to satisfy $\sum_{w \in \BB_{\ell_i}} t_j(w) \cdot \pi_{i_j}(w) = s_j$. The pair (Reed--Solomon code, linear constraint) is a \emph{constrained Reed--Solomon code} in the sense of Arnon, Chiesa, Fenzi, and Yogev~\cite[\S 4.1]{Arnon:2025aa}. BaseFold (\S\ref{sec:basefold}) is an \emph{interactive oracle proof of proximity} (IOPP) for constrained Reed--Solomon codes: given oracle access to a candidate codeword, the verifier accepts an honest constrained codeword and bounds acceptance on words far from the constrained code, using a polylogarithmic number of point queries. Composing one BaseFold instance per LIOP linear query yields a public-coin IOP whose oracles are the original $\pi_i$ together with the folded codewords introduced by BaseFold.
+An LIOP's verifier closes by issuing linear queries, each specified by a multilinear polynomial $t_j$ and target $s_j$ against an oracle $\pi_{i_j}$ (\S\ref{sec:liop}). To turn this into a standard IOP, in which the verifier issues point queries, we zero-extend each LIOP oracle $\pi_i \in K^{n_i}$ to the power-of-two length $2^{\ell_i}$ and encode the result as a codeword of a Reed--Solomon code over $K$. Since every operand vanishes above the oracle, $\langle \pi_i, t_{j, i} \rangle$ is unchanged by the extension, and henceforth we write $\pi_i \colon \BB_{\ell_i} \to K$ for the extended oracle. Each linear query then becomes an additional linear constraint on the codeword: the codeword is required not only to be a valid Reed--Solomon codeword but also to satisfy $\langle \pi_{i_j}, t_j \rangle = s_j$. The pair (Reed--Solomon code, linear constraint) is a \emph{constrained Reed--Solomon code} in the sense of Arnon, Chiesa, Fenzi, and Yogev~\cite[\S 4.1]{Arnon:2025aa}. BaseFold (\S\ref{sec:basefold}) is an \emph{interactive oracle proof of proximity} (IOPP) for constrained Reed--Solomon codes: given oracle access to a candidate codeword, the verifier accepts an honest constrained codeword and bounds acceptance on words far from the constrained code, using a polylogarithmic number of point queries. Composing one BaseFold instance per LIOP linear query yields a public-coin IOP whose oracles are the encodings of the reversed $\pi_i$ together with the folded codewords introduced by BaseFold.
 
 \paragraph{Stage 2: IOP \texorpdfstring{$\to$}{to} IP via BCS.}
 The BCS transform of Ben-Sasson, Chiesa, and Spooner~\cite{Ben-Sasson:2016aa} replaces each oracle message of an IOP with the Merkle-tree root of its content; subsequent point queries are answered by the prover with the corresponding leaf and Merkle authentication path. The result is a public-coin interactive argument (no oracles) of the same statement. Combined with Stage~3, what the IOP must satisfy is soundness against a prover that can restore an earlier verifier state and try a new continuation~\cite[\S\S5,7]{Ben-Sasson:2016aa}. Ordinary soundness bounds one forward execution and implies this only with a loss that can be exponential in the number of rounds.
@@ -1204,21 +1206,23 @@ Fix a power-of-two rate parameter $\mathcal{R} \geq 2$ with $n+\log_2\mathcal{R}
 
 The encoding map $\textsf{Enc}_k \colon K^{2^k} \to K^{|E_k|}$ takes an oracle $\pi \colon \BB_k \to K$ to its evaluation on $E_k$ of the polynomial
 \[
-  f_\pi(X) \coloneqq \sum_{i = 0}^{2^k - 1} \pi_{\textsf{rev}(i)} \cdot X_i(X),
+  f_\pi(X) \coloneqq \sum_{i = 0}^{2^k - 1} \pi_i \cdot X_i(X),
 \]
-where $X_0, \ldots, X_{2^k - 1}$ is the novel polynomial basis underlying the Lin--Chung--Han additive NTT~\cite{Lin:2014aa} (the basis of monic polynomials with $\deg X_i = i$ that diagonalizes the additive-NTT butterfly tree), and $\textsf{rev}(i)$ is the $k$-bit reversal of $i \in \set{0, \ldots, 2^k - 1}$. The bit-reversed indexing is a deliberate choice with two consequences. First, it aligns hypercube zero-padding on the message side with codeword duplication on the encoding side, which we use in \S\ref{sec:lifted-basefold} to handle oracles of unequal sizes. Second, it causes BaseFold's sumcheck to specialize high-indexed variables of $\pi$'s multilinear extension first, which yields a more SIMD-friendly prover algorithm than specializing low-indexed variables first.
+where $X_0, \ldots, X_{2^k - 1}$ is the novel polynomial basis of Lin, Chung, and Han~\cite{Lin:2014aa}, with $\deg X_i = i$; entry $i$ of $\pi$ is the coefficient of $X_i$. The fold of a level-$k$ codeword with a challenge $\sigma \in K$ is that of~\cite{Diamond:2024ab}; it binds the \emph{lowest} variable of the oracle, sending $\textsf{Enc}_k(\pi)$ to $\textsf{Enc}_{k - 1}(\pi(\sigma, \cdot))$, where $\pi(\sigma, \cdot) \coloneqq \textsf{lerp}(\sigma, \pi(0, \cdot), \pi(1, \cdot))$.
 
-The constrained Reed--Solomon code at level $n$ is parameterized by a multilinear \emph{multiplicand} $t \colon \BB_n \to K$ and a target $s \in K$; it is the set of codewords $c = \textsf{Enc}_n(\pi)$ for $\pi \colon \BB_n \to K$ satisfying
+An oracle is committed \emph{reversed}. For $\pi \colon \BB_k \to K$, its reversal $\textsf{rev}(\pi) \colon \BB_k \to K$ has entries $\textsf{rev}(\pi)_i \coloneqq \pi_{2^k - 1 - i}$; reversing a table complements every index bit, so $\mle{\textsf{rev}(\pi)}(y) = \mle{\pi}(1 - y)$, where $1 - y \coloneqq (1 - y_0, \ldots, 1 - y_{k - 1})$. The commitment to $\pi$ is the codeword $\textsf{Enc}_k(\textsf{rev}(\pi))$, which places the top coordinates of $\pi$ in the lowest-degree coefficients; the ZK pad of \S\ref{sec:batched-zk-basefold} relies on this.
+
+The constrained Reed--Solomon code at level $n$ is parameterized by a multilinear \emph{multiplicand} $t \colon \BB_n \to K$ and a target $s \in K$; it is the set of codewords $c = \textsf{Enc}_n(\textsf{rev}(\pi))$ for $\pi \colon \BB_n \to K$ satisfying
 \[
-  \pi \cdot t = s \qquad \text{i.e.,} \qquad \sum_{w \in \BB_n} \pi(w) \cdot t(w) = s.
+  \langle \pi, t \rangle = s.
 \]
 
 \paragraph{Protocol.}
 On input an oracle $c_n \in K^{|E_n|}$ and a constraint $(t, s)$, BaseFold proceeds in two phases:
 
 \begin{enumerate}
-\item \emph{Folding phase.} For each round $k = n - 1, \ldots, 0$, the parties interleave one round of a sumcheck on the constraint $\sum_{w \in \BB_n} \pi(w) \cdot t(w) = s$ with a single fold of the codeword. The prover sends a sumcheck round polynomial; the verifier samples $\rho_k \gets K$ and updates the running sumcheck claim; both parties fold the codeword from $c_{k + 1} \in K^{|E_{k + 1}|}$ to $c_k \in K^{|E_k|}$ using $\rho_k$. The prover provides $c_k$ as a new oracle for $k > 0$ and sends the terminal constant $c_0$ in the clear.
-\item \emph{Query phase.} After $n$ rounds, $c_0 \in K^{|E_0|}$ is the constant word of length $\mathcal{R}$ with the sent value, and the verifier checks the final sumcheck claim against that value times the multiplicand evaluated at the folding challenges. The verifier additionally samples $\mu$ independent uniform query positions in $E_n$, and for each position requests both symbols of each binary fold fiber of $c_n, c_{n - 1}, \ldots, c_1$ along its path. The verifier checks two things at each query position: that the entries are consistent with each successive fold given the challenges $\rho_k$, and that the chain bottoms out in the sent $c_0$.
+\item \emph{Folding phase.} For each round $k = 0, \ldots, n - 1$, the parties interleave one round of a sumcheck on the constraint $\langle \pi, t \rangle = s$ with a single fold of the codeword. The sumcheck binds the variables from the lowest index up, round $k$ binding $X_k$, matching the fold. The prover sends a sumcheck round polynomial; the verifier samples $\rho_k \gets K$ and updates the running sumcheck claim; both parties fold the codeword from $c_{n - k} \in K^{|E_{n - k}|}$ to $c_{n - k - 1} \in K^{|E_{n - k - 1}|}$ using the complemented challenge $1 - \rho_k$, which is uniform since $\rho_k \mapsto 1 - \rho_k$ is a bijection. As $\mle{\textsf{rev}(\pi)}(1 - \rho_0, \ldots, 1 - \rho_k, 1 - y) = \mle{\pi}(\rho_0, \ldots, \rho_k, y)$, an honest $c_{n - k - 1}$ is $\textsf{Enc}_{n - k - 1}\bigl( \textsf{rev}(\pi(\rho_0, \ldots, \rho_k, \cdot)) \bigr)$, and the final codeword $c_0$ is constant with value $\mle{\pi}(\rho)$. The prover provides each intermediate word as a new oracle and sends the terminal constant in the clear.
+\item \emph{Query phase.} After $n$ rounds, $c_0 \in K^{|E_0|}$ is the constant word of length $\mathcal{R}$ with the sent value, and the verifier checks the final sumcheck claim against that value times $\mle{t}(\rho)$. The verifier additionally samples $\mu$ independent uniform query positions in $E_n$, and for each position requests both symbols of each binary fold fiber of $c_n, c_{n - 1}, \ldots, c_1$ along its path. The verifier checks two things at each query position: that the entries are consistent with each successive fold using $1 - \rho_k$ in round $k$, and that the chain bottoms out in the sent $c_0$.
 \end{enumerate}
 
 The verifier accepts iff all sumcheck round-polynomial checks pass, the final reduced claim matches, and all $\mu$ fold-consistency checks pass.
@@ -1231,37 +1235,33 @@ For target soundness $2^{-\lambda}$, the query count $\mu$ is chosen linear in $
 
 The Batched BaseFold protocol of \S\ref{sec:batched-basefold} requires the oracles to share a common variable count $\boldsymbol{\ell}$. When the LIOP commits oracles of unequal sizes, we lift each smaller oracle's codeword to the level-$\boldsymbol{\ell}$ encoding via the \emph{Lifted BaseFold} (a.k.a.~Lifted FRI, after the Fast Reed--Solomon IOPP) construction~\cite{youtube:LiftedFRI}.
 
-We use three operators on $K$-vectors. For $v \in K^N$ with $N = 2^\mu$, and $\eta \geq 0$, define
+We use two operators on $K$-vectors. For $v \in K^N$ with $N = 2^\mu$, and $\eta \geq 0$, define
 \begin{align*}
   \textsf{ZeroPadLSB}_\eta(v) &\in K^{N \cdot 2^\eta}, & \textsf{ZeroPadLSB}_\eta(v)_i &= \begin{cases} v_{i / 2^\eta} & \text{if } 2^\eta \mid i, \\ 0 & \text{otherwise,} \end{cases} \\
-  \textsf{ZeroPadMSB}_\eta(v) &\in K^{N \cdot 2^\eta}, & \textsf{ZeroPadMSB}_\eta(v)_i &= \begin{cases} v_i & \text{if } i < N, \\ 0 & \text{otherwise,} \end{cases} \\
   \textsf{Duplicate}_\eta(v) &\in K^{N \cdot 2^\eta}, & \textsf{Duplicate}_\eta(v)_i &= v_{\lfloor i / 2^\eta \rfloor}.
 \end{align*}
-The two zero-padding operators differ in which index bits they zero: $\textsf{ZeroPadLSB}_\eta$ keeps entries only at positions whose low $\eta$ bits vanish, while $\textsf{ZeroPadMSB}_\eta$ keeps entries only at the bottom $N$ indices (positions whose high $\eta$ bits vanish).
 
 The Lin--Chung--Han additive NTT exhibits a clean zero-pad/duplicate correspondence on the LSB side:
 
 \begin{theorem}[LCH NTT zero-pad correspondence]
 \label{thm:lch-ntt-zeropad}
-Let $\textsf{NTT}_d$ denote evaluation on $V_d$ in the order of \S\ref{sec:basefold}. For $\mu,\eta \geq 0$ with $\mu+\eta \leq 128$ and any coefficient vector $a \in K^{2^\mu}$ in the novel polynomial basis,
+For $\mu,\eta \geq 0$ with $\mu+\eta+\log_2\mathcal R \leq 128$ and any coefficient vector $a \in K^{2^\mu}$ in the novel polynomial basis,
 \[
-  \textsf{NTT}_{\mu + \eta}\bigl( \textsf{ZeroPadLSB}_\eta(a) \bigr) = \textsf{Duplicate}_\eta\bigl( \textsf{NTT}_\mu(a) \bigr).
+  \textsf{Enc}_{\mu + \eta}\bigl( \textsf{ZeroPadLSB}_\eta(a) \bigr) = \textsf{Duplicate}_\eta\bigl( \textsf{Enc}_\mu(a) \bigr).
 \]
 \end{theorem}
 \begin{proof}
 Write $p(x) = x^2+x$. By the basis recurrence, $p$ drops the low index bit. Its $j$-fold iterate $p^{\circ j}$ is the monic subspace polynomial of $V_j$, since it has degree $2^j$ and vanishes on all $2^j$ elements of $V_j$. The novel basis polynomial $X_i$ is the product of these subspace polynomials over the set bits $j$ of $i$. Thus $X_{2i}(x)=X_i(p(x))$. Iterating $\eta$ times gives the claimed duplication.
 \end{proof}
 
-Now fix an oracle $\pi \colon \BB_n \to K$ with $n \leq \boldsymbol{\ell}$, identified with its value vector in $K^{2^n}$ when applying the operators. Its lift $\textsf{ZeroPadMSB}_{\boldsymbol{\ell} - n}(\pi) \colon \BB_{\boldsymbol{\ell}} \to K$ has multilinear extension
+Now fix an oracle $\pi \colon \BB_n \to K$ with $n \leq \boldsymbol{\ell}$. Its \emph{lift} $\textsf{lift}_{\boldsymbol{\ell} - n}(\pi) \colon \BB_{\boldsymbol{\ell}} \to K$ is the oracle whose reversal is $\textsf{ZeroPadLSB}_{\boldsymbol{\ell} - n}(\textsf{rev}(\pi))$: it holds $\pi_i$ at index $i \cdot 2^{\boldsymbol{\ell} - n} + 2^{\boldsymbol{\ell} - n} - 1$ and zero elsewhere, so it is supported where its low $\boldsymbol{\ell} - n$ index bits are all $1$, and has multilinear extension
 \begin{equation}
-  \mle{\textsf{ZeroPadMSB}_{\boldsymbol{\ell} - n}(\pi)}(X_0, \ldots, X_{\boldsymbol{\ell} - 1}) = \mle{\pi}(X_0, \ldots, X_{n - 1}) \cdot \mle{\eq}_{\boldsymbol{\ell} - n}\bigl( 0^{\boldsymbol{\ell} - n}, X_n, \ldots, X_{\boldsymbol{\ell} - 1} \bigr),
-  \label{eq:zeropad-msb-mle}
+  \mle{\textsf{lift}_{\boldsymbol{\ell} - n}(\pi)}(X_0, \ldots, X_{\boldsymbol{\ell} - 1}) = \mle{\eq}_{\boldsymbol{\ell} - n}\bigl( 1^{\boldsymbol{\ell} - n}, X_0, \ldots, X_{\boldsymbol{\ell} - n - 1} \bigr) \cdot \mle{\pi}(X_{\boldsymbol{\ell} - n}, \ldots, X_{\boldsymbol{\ell} - 1}).
+  \label{eq:lift-mle}
 \end{equation}
-where $\mle{\eq}_{\boldsymbol{\ell} - n}(0^{\boldsymbol{\ell} - n}, Y_0, \ldots, Y_{\boldsymbol{\ell} - n - 1}) = \prod_j (1 - Y_j)$ vanishes off the all-zeros high block. The right-hand side is the variable padding of \S\ref{sec:variable-padding}, which is what lets the batched sumcheck of \S\ref{sec:batched-basefold} treat the lifted oracles as claims on a common variable count.
-
-The bit-reversed indexing of \S\ref{sec:basefold} turns end-padding on the hypercube into LSB zero-padding on the coefficient side: the coefficient vector of $\textsf{ZeroPadMSB}_{\boldsymbol{\ell} - n}(\pi)$ in the novel basis is exactly $\textsf{ZeroPadLSB}_{\boldsymbol{\ell} - n}$ applied to the coefficient vector of $\pi$. Combining with Theorem~\ref{thm:lch-ntt-zeropad}, we obtain the central identity of Lifted BaseFold:
+The right-hand side is the variable padding of \S\ref{sec:variable-padding} with the padding variables placed lowest and fixed to $1$, which is what lets the batched sumcheck of \S\ref{sec:batched-basefold} treat the lifted oracles as claims on a common variable count. Since the commitment encodes the reversal (\S\ref{sec:basefold}), Theorem~\ref{thm:lch-ntt-zeropad} gives the central identity of Lifted BaseFold:
 \begin{equation}
-  \textsf{Enc}_{\boldsymbol{\ell}}\bigl( \textsf{ZeroPadMSB}_{\boldsymbol{\ell} - n}(\pi) \bigr) = \textsf{Duplicate}_{\boldsymbol{\ell} - n}\bigl( \textsf{Enc}_n(\pi) \bigr).
+  \textsf{Enc}_{\boldsymbol{\ell}}\bigl( \textsf{rev}(\textsf{lift}_{\boldsymbol{\ell} - n}(\pi)) \bigr) = \textsf{Duplicate}_{\boldsymbol{\ell} - n}\bigl( \textsf{Enc}_n(\textsf{rev}(\pi)) \bigr).
   \label{eq:lifted-basefold-identity}
 \end{equation}
 The lifted codeword is therefore the original codeword with each entry duplicated $2^{\boldsymbol{\ell} - n}$ times. To answer a query at index $j$ of $E_{\boldsymbol{\ell}}$, the verifier requests the symbol at index $\lfloor j / 2^{\boldsymbol{\ell} - n} \rfloor$ of $E_n$ and its Merkle authentication path.
@@ -1282,38 +1282,38 @@ Suppose the LIOP holds opening claims
 where $\pi_i \colon \BB_{\ell_i} \to K$ is the $i$-th (zero-extended) oracle, $t_i \colon \BB_{\ell_i} \to K$ is the \emph{transparent} operand---a multilinear the verifier can evaluate on its own, with no help from the prover---and $s_i \in K$ is the target.
 
 \paragraph{Step 1: Batched sumcheck.}
-The verifier samples a single batching challenge $\alpha \gets K$. Let $\pi_i^{(\uparrow)}, t_i^{(\uparrow)} \colon \BB_{\boldsymbol{\ell}} \to K$ denote the ZeroPadMSB lifts (\S\ref{sec:lifted-basefold}) of $\pi_i, t_i$ to the common variable count $\boldsymbol{\ell} \coloneqq \max_i \ell_i$; the lifts vanish off the original domains, so $\sum_{x \in \BB_{\boldsymbol{\ell}}} \mle{\pi}_i^{(\uparrow)}(x)\, \mle{t}_i^{(\uparrow)}(x) = s_i$. The parties run a sumcheck on
+The verifier samples a single batching challenge $\alpha \gets K$. Let $\boldsymbol{\ell} \coloneqq \max_i \ell_i$ be the common variable count, and lift each $\pi_i, t_i$ to $\BB_{\boldsymbol{\ell}}$ by $\textsf{lift}_{\boldsymbol{\ell} - \ell_i}$ (\S\ref{sec:lifted-basefold}); the lifts vanish off the original domains, so $\langle \textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i), \textsf{lift}_{\boldsymbol{\ell} - \ell_i}(t_i) \rangle = s_i$. The parties run a sumcheck on
 \[
-  \sum_{i = 0}^{k - 1} \alpha^i s_i \stackrel{?}{=} \sum_{x \in \BB_{\boldsymbol{\ell}}} \sum_{i = 0}^{k - 1} \alpha^i \cdot \mle{\pi}_i^{(\uparrow)}(x) \cdot \mle{t}_i^{(\uparrow)}(x).
+  \sum_{i = 0}^{k - 1} \alpha^i s_i \stackrel{?}{=} \sum_{x \in \BB_{\boldsymbol{\ell}}} \sum_{i = 0}^{k - 1} \alpha^i \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(x) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(t_i)}(x).
 \]
-After $\boldsymbol{\ell}$ rounds with challenges $r \in K^{\boldsymbol{\ell}}$, the prover sends the $k$ claimed evaluations $\alpha_i \coloneqq \mle{\pi}_i^{(\uparrow)}(r)$. The verifier evaluates each $\mle{t}_i^{(\uparrow)}(r)$ using \eqref{eq:zeropad-msb-mle} and checks the final sumcheck claim
+After $\boldsymbol{\ell}$ rounds with challenges $r \in K^{\boldsymbol{\ell}}$, the prover sends the $k$ claimed evaluations $\alpha_i \coloneqq \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(r)$. The verifier evaluates the lifted operands using \eqref{eq:lift-mle} and checks the final sumcheck claim
 \[
-  s^{(\boldsymbol{\ell})} \stackrel{?}{=} \sum_{i = 0}^{k - 1} \alpha^i \cdot \alpha_i \cdot \mle{t}_i^{(\uparrow)}(r).
+  s^{(\boldsymbol{\ell})} \stackrel{?}{=} \sum_{i = 0}^{k - 1} \alpha^i \cdot \alpha_i \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(t_i)}(r).
 \]
 
 \paragraph{Step 2: Random reduction to a piecewise-concatenated oracle.}
-Let $\kappa \coloneqq \lceil \log_2 k \rceil$. To verify the $k$ claims in a single BaseFold instance, form the \emph{piecewise concatenated} multilinear
+To verify the $k$ evaluation claims $\alpha_i$ via a single BaseFold instance, we treat the $\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)$ as restrictions of a single \emph{piecewise concatenated} multilinear
 \[
-  \boldsymbol{\pi}(X, Y) \coloneqq \sum_{i = 0}^{k - 1} \mle{\pi}_i^{(\uparrow)}(X) \cdot \mle{\eq}_\kappa(i, Y),
+  \boldsymbol{\pi}(Y, X) \coloneqq \sum_{i = 0}^{k - 1} \mle{\eq}_m(i, Y) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(X),
 \]
-in $X \in K^{\boldsymbol{\ell}}$ and $Y \in K^\kappa$. For $i \in \BB_\kappa$, the row $\boldsymbol{\pi}(X, i)$ equals $\mle{\pi}_i^{(\uparrow)}(X)$ if $i < k$ and is identically zero otherwise. The verifier sets $\alpha_i = 0$ for $k \le i < 2^\kappa$.
+in $m \coloneqq \lceil \log_2 k \rceil$ fresh oracle-index variables $Y \in K^m$, the low variables, and $X \in K^{\boldsymbol{\ell}}$, where the index $i$ in the first argument of $\mle{\eq}_m$ is identified with its bit string in $\BB_m$; thus $\boldsymbol{\pi}(i, X) = \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_i}(\pi_i)}(X)$. For $k \le i < 2^m$ the row is identically zero and the verifier sets $\alpha_i = 0$.
 
-Once the claims $\alpha_i$ are fixed and the check in Step~1 passes, the verifier samples $r' \gets K^\kappa$ and computes the target
+Once the claims $\alpha_i$ are fixed and the check in Step~1 passes, the verifier samples $r' \gets K^m$ and computes the target
 \[
-  s' \coloneqq \sum_{i \in \BB_\kappa} \alpha_i \cdot \mle{\eq}_\kappa(i, r').
+  s' \coloneqq \sum_{i \in \BB_m} \alpha_i \cdot \mle{\eq}_m(i, r').
 \]
-It remains to prove $\boldsymbol{\pi}(r, r') = s'$. The $k$ separately committed codewords and the zero rows form an interleaved array on $E_{\boldsymbol{\ell}} \times \BB_\kappa$. For $i < k$ the verifier authenticates each queried symbol of the lifted row using the original $\pi_i$ commitment. The zero rows require no commitments or openings.
+It remains to prove $\boldsymbol{\pi}(r', r) = s'$. The $k$ separately committed codewords and the zero rows form an interleaved array on $\BB_m \times E_{\boldsymbol{\ell}}$. Each row is reversed in $X$ alone, leaving the index $Y$ unchanged. For $i < k$ the verifier authenticates each queried symbol of the lifted row using the original $\pi_i$ commitment. The zero rows require no commitments or openings.
 
-This array need not be a Reed--Solomon codeword over the product domain, even for an honest prover. With two rows, one zero and one nonzero, it vanishes at half or more of its positions, more than any nonzero Reed--Solomon word of rate at most $1/2$. The verifier therefore folds the index bits first. For each bit it pairs the rows $u_0, u_1$ that differ in that bit and replaces them column by column with $(1 - z) u_0 + z u_1$, where $z$ is the corresponding coordinate of $r'$. The resulting word encodes $\boldsymbol{\pi}(\cdot, r')$, and the parties run a single BaseFold instance on it at the point $r$ with target $s'$, the verifier computing its symbol at each queried column from the authenticated symbols in that column. Protocol~\ref{prot:batched-zk-basefold} folds the rows the same way but draws each index challenge from a sumcheck round.
+This array need not be a Reed--Solomon codeword over the product domain, even for an honest prover. With two rows, one zero and one nonzero, it vanishes at half or more of its positions, more than any nonzero Reed--Solomon word of rate at most $1/2$. The verifier therefore folds the index bits first. For each bit it pairs the rows $u_0, u_1$ that differ in that bit and replaces them column by column with $(1 - z) u_0 + z u_1$, where $z$ is the corresponding coordinate of $r'$. The resulting word encodes $\textsf{rev}(\boldsymbol{\pi}(r', \cdot))$. The parties run a single BaseFold instance on this word at the point $r$ with target $s'$, using the complemented challenges of \S\ref{sec:basefold} for $X$. The verifier computes each queried symbol from the authenticated symbols in that column. Protocol~\ref{prot:batched-zk-basefold} folds the rows the same way but draws each index challenge from a sumcheck round.
 
 \subsection{The Binius64 SNARK}
 \label{sec:binius64-snark}
 
-The Binius64 SNARK is the result of applying the compiler of \S\ref{sec:liop-to-snark} to the Binius64 LIOP of \S\ref{sec:binius-liop}. The LIOP has a single oracle $\pi = \textsf{pack}_\lambda(w) \in K^{n_\text{pack}}$ and ends with a single succinct linear query $(t, s)$, namely the random combination of the ring-switching and public-input-check queries (\S\ref{sec:public-input-check}). The compiler zero-extends $\pi$ to length $2^{\ell_\text{pack}}$, instantiates this LIOP query with a single BaseFold IOPP instance on the constrained Reed--Solomon code (RS code over $K$ with the constraint $\sum_{y} t(y) \cdot \pi(y) = s$), and applies BCS and Fiat--Shamir on top.
+The Binius64 SNARK is the result of applying the compiler of \S\ref{sec:liop-to-snark} to the Binius64 LIOP of \S\ref{sec:binius-liop}. The LIOP has a single oracle $\pi = \textsf{pack}_\lambda(w) \in K^{n_\text{pack}}$ and ends with a single succinct linear query $(t, s)$, namely the random combination of the ring-switching and public-input-check queries (\S\ref{sec:public-input-check}). The compiler zero-extends $\pi$ to length $2^{\ell_\text{pack}}$, instantiates this LIOP query with a single BaseFold IOPP instance on the constrained Reed--Solomon code (RS code over $K$ with the constraint $\langle \pi, t \rangle = s$), and applies BCS and Fiat--Shamir on top.
 
 Concretely, the non-interactive proof consists of:
 \begin{itemize}
-\item the Merkle root of $\textsf{Enc}_{\ell_\text{pack}}(\pi)$, sent at the start (commitment to the oracle);
+\item the Merkle root of $\textsf{Enc}_{\ell_\text{pack}}(\textsf{rev}(\pi))$, sent at the start (commitment to the oracle);
 \item the LIOP's non-oracle messages (the univariate polynomial $g(\widehat{I})$ of the BitAnd reduction, GKR-step claimed evaluations and Frobenius-step values of the IntMul reduction, the per-bit column values of the BinMul reduction, the round polynomials of the various sumchecks, the vector $\hat{s}$ of the ring-switching step), with verifier challenges Fiat--Shamir-derived from the running transcript;
 \item the BaseFold transcript verifying the LIOP's final linear query: Merkle roots of the folded codewords, the sumcheck round polynomials of BaseFold's folding phase, and the Merkle openings answering the $\mu$ query positions.
 \end{itemize}
@@ -1347,13 +1347,13 @@ For \S\ref{sec:binand}--\S\ref{sec:public-input-check}, the degrees are as follo
 Let $D_i$ sum the degree bounds for tests sharing the fresh randomness of round $i$. By Schwartz--Zippel and a union bound at that prefix, the packed-witness stage has round-by-round error $\varepsilon_{\rm L}=\max_i D_i/|K|$.
 
 \paragraph{From the received word to the LIOP oracle.}
-Decode the first word within $\lfloor(d_{\rm RS}-1)/2\rfloor$ symbol errors, where $d_{\rm RS}$ is the Reed--Solomon minimum distance. On success, invert the encoding and apply the packed-witness extractor to its first $n_\text{pack}$ entries. A decoding failure leaves a proximity obligation for the opening.
+Decode the first word within $\lfloor(d_{\rm RS}-1)/2\rfloor$ symbol errors, where $d_{\rm RS}$ is the Reed--Solomon minimum distance. On success, invert the encoding and undo the reversal to recover $\pi$, then apply the packed-witness extractor to its first $n_\text{pack}$ entries. A decoding failure leaves a proximity obligation for the opening.
 
-Haböck gives the round-by-round BaseFold reduction for a succinct multilinear operand $t$ and its additive-FFT specialization~\cite[\S\S6.1--6.2, Lemma~4]{Habock:2024ab}. For concrete unique-decoding bounds, specialize Diamond and Posen's full version~\cite[Propositions~4.21 and~4.24]{Diamond:2024ab} to binary folds. Given the received word on $E_{k+1}$, at most $|E_k|$ challenges are exceptional for the fold. The same challenge evaluates a quadratic sumcheck discrepancy, adding at most $2/|K|$. If every fold is compliant in their sense, the decoded words fold to the terminal constant. If a fold is noncompliant and no exceptional challenge has occurred, at least $(1-\rho)/2$ of query paths reject, where $\rho=1/\mathcal R$. Thus the point-query IOP has round-by-round knowledge error at most
+Haböck gives the round-by-round BaseFold reduction for a succinct multilinear operand $t$ and its additive-FFT specialization~\cite[\S\S6.1--6.2, Lemma~4]{Habock:2024ab}. For concrete unique-decoding bounds, specialize Diamond and Posen's full version~\cite[Propositions~4.21 and~4.24]{Diamond:2024ab} to binary folds. In round $k$, at most $|E_{n-k-1}|$ values of $1-\rho_k$ are exceptional for the fold from $E_{n-k}$ to $E_{n-k-1}$. Complementation is a bijection, so this excludes at most $|E_{n-k-1}|$ values of $\rho_k$. The quadratic sumcheck discrepancy has at most two roots in $\rho_k$ when the running claim is false. If every fold is compliant in their sense, the decoded words fold to the terminal constant. If a fold is noncompliant and no exceptional challenge has occurred, at least $(1-\rho_{\rm c})/2$ of query paths reject, where $\rho_{\rm c}=1/\mathcal R$ is the code rate. Thus the point-query IOP has round-by-round knowledge error at most
 \[
   \max\!\left\{\varepsilon_{\rm L},\
-    \max_{0\leq k<n}\frac{|E_k|+2}{|K|},\
-    \left(\frac{1+\rho}{2}\right)^\mu\right\}.
+    \max_{0\leq k<n}\frac{|E_{n-k-1}|+2}{|K|},\
+    \left(\frac{1+\rho_{\rm c}}{2}\right)^\mu\right\}.
 \]
 The last term treats the $\mu$ independent uniform positions as one challenge drawn after the folding transcript is fixed.
 
@@ -1600,65 +1600,73 @@ each involving any number of oracles, with operands vanishing above their oracle
 \paragraph{Leakage channels.}
 Two kinds of message in the compiled protocol depend on the oracles, and we hide each with its own source of randomness.
 \begin{itemize}
-\item The \emph{query phase} opens each committed codeword at verifier-chosen positions, exposing symbols of $\textsf{Enc}(\pi_i)$. These are hidden by a \emph{ZK pad}: uniform coordinates the compiler appends to each committed message.
+\item The \emph{query phase} opens each committed codeword at verifier-chosen positions, exposing symbols of the commitments $\textsf{Enc}(\textsf{rev}(\pi_i))$. These are hidden by a \emph{ZK pad}: uniform coordinates the compiler appends to each committed message.
 \item The \emph{folding phase} of BaseFold reveals sumcheck round polynomials, folded codewords, and a final evaluation, all of which depend on the oracles. These are hidden by a \emph{ZK mask}: an independent uniform codeword committed alongside each oracle, in the manner of Aurora. The prover folds each oracle with its mask \emph{before} the sumcheck begins, so that the sumcheck and the folding phase run entirely on uniform data; the only message that touches the mask alone is its claimed inner product, sent before the fold.
 \end{itemize}
 
 \paragraph{Round merging.}
-A \emph{round} of the LIOP is the set of oracles the prover sends between two consecutive verifier challenges. The compiler commits each round as one \emph{merged oracle} $M_r \colon \BB_{\ell_r} \to K$, indexing rounds by $r$. Each constituent $\pi_i$, $i \in r$, is placed in a \emph{block} of $2^{\ell_i}$ coordinates at an offset that is a multiple of $2^{\ell_i}$, so the block is addressed by a \emph{block index} $b_i \in \BB_{\ell_r - \ell_i}$ on the high coordinates, and the constituent's \emph{extent} is the first $n_i$ coordinates of its block:
+A \emph{round} of the LIOP is the set of oracles the prover sends between two consecutive verifier challenges. The compiler commits each round as one \emph{merged oracle} $\bar{\pi}_r \colon \BB_{\ell_r} \to K$, indexing rounds by $r$. Each constituent $\pi_i$, $i \in r$, is placed in a \emph{block} of $2^{\ell_i}$ coordinates at an offset that is a multiple of $2^{\ell_i}$, so the block is addressed by a \emph{block index} $b_i \in \BB_{\ell_r - \ell_i}$ on the high coordinates, and the constituent's \emph{extent} is the first $n_i$ coordinates of its block:
 \[
-  M_r(v, b_i) = \pi_i(v) \quad \text{for } v < n_i,\ i \in r.
+  \bar{\pi}_r(v, b_i) = \pi_i(v) \quad \text{for } v < n_i,\ i \in r.
 \]
 The extents must be disjoint, but blocks may nest: a block may lie in the slack $2^{\ell_j} - n_j$ above the extent of a larger constituent, which is where the small oracles of a round go when the round's largest oracle leaves room. The compiler sorts the constituents by nonincreasing $\ell_i$ and places each at the lowest aligned offset whose block avoids the extents already placed, with $\ell_r$ the least variable count that accommodates the constituents and the pad below; coordinates in no extent and not in the pad are zero. A merged oracle is witness-dependent iff some constituent is; a public oracle sharing a round with a witness-dependent one is padded and masked along with it, at a cost in randomness but not in correctness. A query operand on a constituent becomes an operand on its merged oracle, extended by the block indicator,
 \[
-  \langle \pi_i, t \rangle = \langle M_r, t^{(b_i)} \rangle, \qquad t^{(b_i)}(v, u) \coloneqq t(v) \cdot \mle{\eq}_{\ell_r - \ell_i}(b_i, u), \quad (v, u) \in \BB_{\ell_i} \times \BB_{\ell_r - \ell_i},
+  \langle \pi_i, t \rangle = \langle \bar{\pi}_r, t^{(b_i)} \rangle, \qquad t^{(b_i)}(v, u) \coloneqq t(v) \cdot \mle{\eq}_{\ell_r - \ell_i}(b_i, u), \quad (v, u) \in \BB_{\ell_i} \times \BB_{\ell_r - \ell_i},
 \]
-the table that agrees with $t$ on block $b_i$ and vanishes elsewhere. Because $t$ vanishes above $n_i$ (\S\ref{sec:liop}), $t^{(b_i)}$ vanishes outside the constituent's extent, so the inner product sees only the constituent's own data, whatever else shares its block. Operands of one query on two constituents of the same merged oracle add. Henceforth every query is a query on the merged oracles $M_r$, with the same targets.
+the table that agrees with $t$ on block $b_i$ and vanishes elsewhere. Because $t$ vanishes above $n_i$ (\S\ref{sec:liop}), $t^{(b_i)}$ vanishes outside the constituent's extent, so the inner product sees only the constituent's own data, whatever else shares its block. Operands of one query on two constituents of the same merged oracle add. Henceforth every query is a query on the merged oracles $\bar{\pi}_r$, with the same targets.
 
 \paragraph{ZK pad.}
-Let $q$ bound the number of distinct native columns opened in any one masked input commitment. Each leaf holds one data symbol and one mask symbol at the same native position. The binary protocol of \S\ref{sec:basefold} authenticates both input columns in a first-fold fiber, so $q=2\mu$ suffices. A verifier that authenticates one native input column per query and reads the coset from a separate fold-round oracle can use $q=\mu$. Repeated positions and projection onto a smaller native domain can only reduce the count. At $\mu=142$ these bounds give pads of $285$ and $143$ field elements, respectively.
+Let $q$ bound the number of distinct native columns opened in any one masked input commitment. Each leaf holds one data symbol and one mask symbol at the same native position. Opening a full first-fold coset of size $2^\eta$ per query gives $q=2^\eta\mu$. In particular, the binary protocol of \S\ref{sec:basefold} authenticates both input columns in a first-fold fiber, so $q=2\mu$ suffices. A verifier that authenticates one native input column per query and reads the coset from a separate fold-round oracle can use $q=\mu$. Repeated positions and projection onto a smaller native domain can only reduce the count.
 
-In a masked round, reserve the highest $q+1$ coordinates of the logical table $M_r$ for independent uniform pad elements, enlarging the native dimension until these coordinates lie above all constituent extents. Every query operand vanishes there. Place the pad on the novel-basis coefficients of degrees $0,\ldots,q$. With the bit-reversed encoder of \S\ref{sec:basefold}, this can be done by applying the native index permutation $\sigma(v)=\boldsymbol{1}-\textsf{rev}(v)$ to the table and every transparent operand before encoding or lifting. Here $\textsf{rev}$ reverses the order of the coordinates and the subtraction complements each coordinate. Coefficient $i$ then reads logical entry $2^{\ell_r}-1-i$. The permutation preserves each inner product and its multilinear extension is evaluated by the same permutation and complements of the field coordinates. In the opening below, tables and operands of masked rounds are in this permuted order. Decoding applies the inverse permutation before reading a constituent's extent.
+For each witness-dependent merged oracle the compiler reserves the last $q+1$ coordinates,
+\[
+  P_r \coloneqq \set{2^{\ell_r} - (q+1), \ldots, 2^{\ell_r} - 1},
+\]
+as the \emph{ZK pad}, enlarging $\ell_r$ until $P_r$ lies above every constituent's extent. The prover fills $P_r$ with independent uniform field elements. In the committed message $\textsf{rev}(\bar{\pi}_r)$ (\S\ref{sec:basefold}) these occupy coefficients $0,\ldots,q$. Every extended operand $t^{(b_i)}$ vanishes on $P_r$, so the pad enters no query. The extra coordinate keeps any one unopened data symbol uniform after $q$ openings, as required for the unsalted Merkle simulation below (Lemma~\ref{lem:pad-independence}). With $\mu=142$, the pad has $285$ field elements for $q=2\mu$ and $143$ for $q=\mu$.
 
 \paragraph{ZK mask and commit phase.}
-When the LIOP prover completes a round, the compiled prover forms $M_r$ as above. If the round is not witness-dependent it commits $\textsf{Enc}_{\ell_r}(M_r)$ as in \S\ref{sec:liop-to-snark}. Otherwise it samples a uniform \emph{mask} $\omega_r \colon \BB_{\ell_r} \to K$ and commits the \emph{interleaved} Reed--Solomon codeword whose two rows are $\textsf{Enc}_{\ell_r}(M_r)$ and $\textsf{Enc}_{\ell_r}(\omega_r)$: the Merkle commitment is taken over the columns of this $2 \times |E_{\ell_r}|$ array, so that opening a single position $e$ exposes both $\textsf{Enc}_{\ell_r}(M_r)[e]$ and $\textsf{Enc}_{\ell_r}(\omega_r)[e]$ under one authentication path. We regard the pair as the single multilinear
+When the LIOP prover completes a round, the compiled prover forms $\bar{\pi}_r$ as above. If the round is not witness-dependent it commits $\textsf{Enc}_{\ell_r}(\textsf{rev}(\bar{\pi}_r))$ as in \S\ref{sec:basefold}. Otherwise it samples a uniform \emph{mask} $\omega_r \colon \BB_{\ell_r} \to K$ and commits the \emph{interleaved} Reed--Solomon codeword whose two rows are $\textsf{Enc}_{\ell_r}(\textsf{rev}(\bar{\pi}_r))$ and $\textsf{Enc}_{\ell_r}(\textsf{rev}(\omega_r))$: the Merkle commitment is taken over the columns of this $2 \times |E_{\ell_r}|$ array, so that opening a single position $e$ exposes both symbols under one authentication path. We regard the pair as the single multilinear
 \[
-  \mle{G}_r(X, Y) \coloneqq (1 - Y) \cdot \mle{M}_r(X) + Y \cdot \mle{\omega}_r(X), \qquad X \in K^{\ell_r},\ Y \in K,
+  \mle{\bar{\psi}}_r(Y, X) \coloneqq (1 - Y) \cdot \mle{\bar{\pi}}_r(X) + Y \cdot \mle{\omega}_r(X), \qquad Y \in K,\ X \in K^{\ell_r},
 \]
-whose restriction to $Y \in \BB_1$ is the committed pair and whose value at $Y = 0$ is the message. For an unmasked oracle we set $\omega_r \coloneqq M_r$, so $\mle{G}_r$ is constant in $Y$ and only the first row is committed.
+whose restriction to $Y \in \BB_1$ is the pair of committed oracles and whose value at $Y = 0$ is the message. The interleave coordinate $Y$ is the lowest variable and is not reversed: each row is committed reversed in $X$ alone. For an unmasked oracle we set $\omega_r \coloneqq \bar{\pi}_r$, so $\mle{\bar{\psi}}_r$ is constant in $Y$ and only the first row is committed.
 
 \paragraph{Opening phase.}
 After the LIOP's final challenge the parties hold the queries on the merged oracles. Write $\boldsymbol{\ell} \coloneqq \max_r \ell_r$, let $k$ be the number of merged oracles, and $\kappa \coloneqq \lceil \log_2 k \rceil$. The opening is a single BaseFold instance, preceded by one message that commits the prover to the masks' contribution.
 
 \begin{protocol}[Batched ZK BaseFold opening]
 \label{prot:batched-zk-basefold}
-\emph{Claims:} $\sum_r \langle M_r, t_{j, r} \rangle = s_j$ for $j < J$, on committed merged oracles $M_r \colon \BB_{\ell_r} \to K$.
+\emph{Claims:} $\sum_r \langle \bar{\pi}_r, \bar{t}_{j, r} \rangle = s_j$ for $j < J$, on committed merged oracles $\bar{\pi}_r \colon \BB_{\ell_r} \to K$.
 \begin{enumerate}
-\item \emph{Batching.} The verifier samples $\alpha \gets K$. Set $s \coloneqq \sum_j \alpha^j s_j$ and, for each merged oracle, the combined operand $T_r \coloneqq \sum_j \alpha^j t_{j, r}$, so that the batched claim reads $\sum_r \langle M_r, T_r \rangle = s$.
-\item \emph{Mask claim.} The prover sends $s' \coloneqq \sum_r \langle \omega_r, T_r \rangle$.
-\item \emph{Mask fold.} The verifier samples $\gamma \gets K$. Both parties form the folded oracles $M^\gamma_r \coloneqq \textsf{lerp}(\gamma, M_r, \omega_r) = \mle{G}_r(\cdot, \gamma)$ and the folded target $\textsf{lerp}(\gamma, s, s')$, so that
+\item \emph{Batching.} The verifier samples $\alpha \gets K$. Set $s \coloneqq \sum_j \alpha^j s_j$ and, for each merged oracle, the combined operand $\bar{t}_r \coloneqq \sum_j \alpha^j \bar{t}_{j, r}$, so that the batched claim reads $\sum_r \langle \bar{\pi}_r, \bar{t}_r \rangle = s$.
+\item \emph{Mask claim.} The prover sends $s' \coloneqq \sum_r \langle \omega_r, \bar{t}_r \rangle$.
+\item \emph{Mask fold.} The verifier samples $\gamma \gets K$. Both parties form the folded oracles $\bar{\pi}^\gamma_r \coloneqq \textsf{lerp}(\gamma, \bar{\pi}_r, \omega_r) = \mle{\bar{\psi}}_r(\gamma, \cdot)$ and the folded target $\textsf{lerp}(\gamma, s, s')$, so that
 \[
-  \sum_r \langle M^\gamma_r, T_r \rangle = \textsf{lerp}(\gamma, s, s').
+  \sum_r \langle \bar{\pi}^\gamma_r, \bar{t}_r \rangle = \textsf{lerp}(\gamma, s, s').
 \]
-The verifier emulates the codeword $\textsf{Enc}_{\ell_r}(M^\gamma_r) = \textsf{lerp}\bigl(\gamma, \textsf{Enc}_{\ell_r}(M_r), \textsf{Enc}_{\ell_r}(\omega_r)\bigr)$ at a queried column from the two rows of the commitment.
-\item \emph{BaseFold.} Form the piecewise concatenations (\S\ref{sec:batched-basefold}) of the ZeroPadMSB lifts (\S\ref{sec:lifted-basefold}),
+The verifier emulates the codeword
 \[
-  \boldsymbol{G}(X, Z) \coloneqq \sum_r \mle{M}_r^{\gamma (\uparrow)}(X) \cdot \mle{\eq}_\kappa(r, Z), \qquad \boldsymbol{T}(X, Z) \coloneqq \sum_r \mle{T}_r^{(\uparrow)}(X) \cdot \mle{\eq}_\kappa(r, Z),
+  \textsf{Enc}_{\ell_r}\bigl( \textsf{rev}(\bar{\pi}^\gamma_r) \bigr) = \textsf{lerp}\bigl(\gamma, \textsf{Enc}_{\ell_r}(\textsf{rev}(\bar{\pi}_r)), \textsf{Enc}_{\ell_r}(\textsf{rev}(\omega_r))\bigr)
 \]
-in $X \in K^{\boldsymbol{\ell}}$ and $Z \in K^\kappa$, so that $\sum_{(x, z) \in \BB_{\boldsymbol{\ell} + \kappa}} \boldsymbol{G}(x, z)\, \boldsymbol{T}(x, z) = \sum_r \langle M^\gamma_r, T_r \rangle$. Sumcheck $\boldsymbol G\boldsymbol T$ with initial target $\textsf{lerp}(\gamma,s,s')$. Bind the index bits $Z$ first. At each bit the prover sends a quadratic round polynomial consistent with the running sum, the verifier samples a fresh coordinate of $\zeta$, and the rows fold as in \S\ref{sec:batched-basefold}. Continue with ordinary BaseFold (\S\ref{sec:basefold}) on the resulting word over $E_{\boldsymbol{\ell}}$ and operand $\boldsymbol T(\cdot,\zeta)$. At every queried input column the verifier reconstructs the word's symbol from the authenticated rows, applying the same mask and index folds. At its final point $(\rho, \zeta)$ the verifier evaluates $\boldsymbol{T}(\rho, \zeta) = \sum_r \mle{\eq}_\kappa(r, \zeta)\, \mle{T}_r^{(\uparrow)}(\rho)$ on its own, each $\mle{T}_r^{(\uparrow)}(\rho)$ by \eqref{eq:zeropad-msb-mle} from the succinct operands and their block indicators.
+at a queried column from the two rows of the commitment. The mask-fold challenge $\gamma$ is used as sampled.
+\item \emph{BaseFold.} Form the piecewise concatenations (\S\ref{sec:batched-basefold}) of the lifts (\S\ref{sec:lifted-basefold}),
+\[
+  \boldsymbol{\pi}(Z, X) \coloneqq \sum_r \mle{\eq}_\kappa(r, Z) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{\pi}^\gamma_r)}(X), \qquad \boldsymbol{t}(Z, X) \coloneqq \sum_r \mle{\eq}_\kappa(r, Z) \cdot \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(X),
+\]
+in $Z \in K^\kappa$ and $X \in K^{\boldsymbol{\ell}}$, so that $\langle \boldsymbol{\pi}, \boldsymbol{t} \rangle = \sum_r \langle \bar{\pi}^\gamma_r, \bar{t}_r \rangle$. The parties sumcheck $\boldsymbol{\pi}\boldsymbol{t}$ with initial target $\textsf{lerp}(\gamma, s, s')$, binding the index bits $Z$ first. At each bit the prover sends a quadratic round polynomial consistent with the running sum, the verifier samples a fresh coordinate of $\zeta$, and the rows fold as in \S\ref{sec:batched-basefold}. The parties continue with ordinary BaseFold (\S\ref{sec:basefold}) on the resulting word over $E_{\boldsymbol{\ell}}$ and operand $\boldsymbol{t}(\zeta,\cdot)$. At every queried input column the verifier reconstructs the word's symbol from the authenticated rows, applying the same mask and index folds. At its final point $(\zeta, \rho)$ the verifier evaluates $\boldsymbol{t}(\zeta, \rho) = \sum_r \mle{\eq}_\kappa(r, \zeta)\, \mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(\rho)$ on its own, each $\mle{\textsf{lift}_{\boldsymbol{\ell} - \ell_r}(\bar{t}_r)}(\rho)$ by \eqref{eq:lift-mle} from the succinct operands and their block indicators.
 \end{enumerate}
 \end{protocol}
 
-Steps~2 and~3 are the first round of a sumcheck on $\sum_r \langle \mle{G}_r(\cdot, Y), T_r \rangle$ in the interleave coordinate $Y$: the round polynomial is linear in $Y$, with value $s$ at $Y = 0$ and $s'$ at $Y = 1$, so the prover sends only $s'$, and $\gamma$ is the round challenge. Binding $Y$ before every other coordinate, the oracle index $Z$ included, is what makes the opening zero-knowledge: every later round already sees the folded, uniform $M^\gamma_r$. The opening thus costs one field element beyond a non-ZK opening of the same claims, and its sumcheck runs inside BaseFold's folding phase over the Boolean hypercube, with no separate batch sumcheck, no Libra mask, and no evaluation claims passed between phases.
+Steps~2 and~3 are the first round of a sumcheck on $\sum_r \langle \mle{\bar{\psi}}_r(Y, \cdot), \bar{t}_r \rangle$ in the interleave coordinate $Y$: the round polynomial is linear in $Y$, with value $s$ at $Y = 0$ and $s'$ at $Y = 1$, so the prover sends only $s'$, and $\gamma$ is the round challenge. Binding $Y$ before every other coordinate, the oracle index $Z$ included, is what makes the opening zero-knowledge: every later round already sees the folded, uniform $\bar{\pi}^\gamma_r$. The opening thus costs one field element beyond a non-ZK opening of the same claims, and its sumcheck runs inside BaseFold's folding phase over the Boolean hypercube, with no separate batch sumcheck, no Libra mask, and no evaluation claims passed between phases.
 
 \paragraph{Round-by-round soundness of the opening.}
-Call an array of rows \emph{close} if it agrees with an array of lifted Reed--Solomon codewords of length $|E_{\boldsymbol{\ell}}|$ outside at most $\lfloor (|E_{\boldsymbol{\ell}}| - |E_{\boldsymbol{\ell}}|/\mathcal R)/2 \rfloor$ columns, and \emph{far} otherwise; a column counts once if \emph{any} row disagrees there. A prefix is doomed if the current array is far, or if its uniquely decoded rows violate the pending target. By \S\ref{sec:lifted-basefold}, a decoded lifted row gives its native message, so the extractor can check the witness extent of the first data commitment.
+Call an array of rows \emph{close} if it agrees with an array of lifted Reed--Solomon codewords of length $|E_{\boldsymbol{\ell}}|$ outside at most $\lfloor (|E_{\boldsymbol{\ell}}| - |E_{\boldsymbol{\ell}}|/\mathcal R)/2 \rfloor$ columns, and \emph{far} otherwise; a column counts once if \emph{any} row disagrees there. A prefix is doomed if the current array is far, or if its uniquely decoded rows violate the pending target. By \S\ref{sec:lifted-basefold}, each decoded input row descends to its native code. The extractor inverts the encoding and undoes the reversal before reading the witness extent of the first data commitment.
 
 At a mask or index fold, write $U_0,U_1$ for the two arrays being combined. If the stacked array is far, Diamond and Gruen~\cite[Theorems~1 and~2]{Diamond:2025aa} give at most $|E_{\boldsymbol{\ell}}|$ values of $z\in K$ for which $(1-z)U_0+zU_1$ is close. Otherwise the same good columns decode every fold to the combination of the decoded rows, and the remaining errors are algebraic:
 \begin{itemize}
 \item $(J-1)/|K|$ for batching the $J$ fixed targets against powers of $\alpha$.
 \item $1/|K|$ for the mask fold, since the discrepancy is affine in $\gamma$ and its value at zero is the false data discrepancy, regardless of the previously sent $s'$.
-\item $2/|K|$ for each index bit, by the quadratic sumcheck on $\boldsymbol G\boldsymbol T$.
+\item $2/|K|$ for each index bit, by the quadratic sumcheck on $\boldsymbol{\pi}\boldsymbol{t}$.
 \end{itemize}
 After the last index bit, \S\ref{sec:binius64-snark} applies to the single remaining word. A sufficient round-by-round bound for the opening is
 \[
@@ -1670,18 +1678,18 @@ After the last index bit, \S\ref{sec:binius64-snark} applies to the single remai
 This bound uses binary folds, direct authentication of the input columns used in the first fold check, and a terminal constant. Grouping several folds between commitments or expanding the final query vector from several hash outputs requires accounting for the corresponding challenge schedule.
 
 \paragraph{Zero knowledge.}
-Fix the merged oracles $M_r$ and condition on $\gamma \ne 0$, an event of probability $1 - 1/|K|$. For each masked round the map $\omega_r \mapsto M^\gamma_r = (1 - \gamma) M_r + \gamma\, \omega_r$ is a bijection, so $M^\gamma_r$ is uniform and independent of $M_r$; for an unmasked round $M^\gamma_r = M_r$ is public. The mask claim is not independent of the folded oracles: since $\sum_r \langle M_r, T_r \rangle = s$ in an honest run,
+Fix the merged oracles $\bar{\pi}_r$ and condition on $\gamma \ne 0$, an event of probability $1 - 1/|K|$. For each masked round the map $\omega_r \mapsto \bar{\pi}^\gamma_r = (1 - \gamma) \bar{\pi}_r + \gamma\, \omega_r$ is a bijection, so $\bar{\pi}^\gamma_r$ is uniform and independent of $\bar{\pi}_r$; for an unmasked round $\bar{\pi}^\gamma_r = \bar{\pi}_r$ is public. The mask claim is not independent of the folded oracles: since $\sum_r \langle \bar{\pi}_r, \bar{t}_r \rangle = s$ in an honest run,
 \begin{equation}
-  s' = \gamma^{-1} \Bigl( \sum_r \langle M^\gamma_r, T_r \rangle - (1 - \gamma)\, s \Bigr),
+  s' = \gamma^{-1} \Bigl( \sum_r \langle \bar{\pi}^\gamma_r, \bar{t}_r \rangle - (1 - \gamma)\, s \Bigr),
   \label{eq:mask-claim}
 \end{equation}
-so $s'$ is a function of the $M^\gamma_r$ and public values. In particular a simulator may not sample $s'$ independently of the $M^\gamma_r$, as the verifier's check would then fail; it samples the $M^\gamma_r$ and computes $s'$ from \eqref{eq:mask-claim}. Everything the folding phase reveals -- round polynomials, folded codewords, and the final evaluation -- is the honest BaseFold prover's output on $\boldsymbol{G}$ and is likewise a function of the $M^\gamma_r$ and the verifier's coins. The query phase opens, at each queried column of a masked commitment, $\textsf{Enc}_{\ell_r}(M_r)[e]$ and $\textsf{Enc}_{\ell_r}(\omega_r)[e] = \gamma^{-1} \bigl( \textsf{Enc}_{\ell_r}(M^\gamma_r)[e] - (1 - \gamma)\, \textsf{Enc}_{\ell_r}(M_r)[e] \bigr)$. The symbols of $\textsf{Enc}_{\ell_r}(M_r)$ are independent of the $M^\gamma_r$, and they are uniform given the query targets by the following lemma, since the pad enters no operand.
+so $s'$ is a function of the $\bar{\pi}^\gamma_r$ and public values. In particular a simulator may not sample $s'$ independently of the $\bar{\pi}^\gamma_r$, as the verifier's check would then fail; it samples the $\bar{\pi}^\gamma_r$ and computes $s'$ from \eqref{eq:mask-claim}. Everything the folding phase reveals -- round polynomials, folded codewords, and the final evaluation -- is the honest BaseFold prover's output on $\boldsymbol{\pi}$ and is likewise a function of the $\bar{\pi}^\gamma_r$ and the verifier's coins. The query phase opens, at each queried column of a masked commitment, $\textsf{Enc}_{\ell_r}(\textsf{rev}(\bar{\pi}_r))[e]$ and $\textsf{Enc}_{\ell_r}(\textsf{rev}(\omega_r))[e] = \gamma^{-1} \bigl( \textsf{Enc}_{\ell_r}(\textsf{rev}(\bar{\pi}^\gamma_r))[e] - (1 - \gamma)\, \textsf{Enc}_{\ell_r}(\textsf{rev}(\bar{\pi}_r))[e] \bigr)$. The symbols of $\textsf{Enc}_{\ell_r}(\textsf{rev}(\bar{\pi}_r))$ are independent of the $\bar{\pi}^\gamma_r$, and they are uniform given the query targets by the following lemma, since the pad enters no operand.
 
 \begin{lemma}[Pad independence and unopened columns]
 \label{lem:pad-independence}
 Fix the source execution, non-pad entries and independent verifier coins with $\gamma\ne0$. Given every masked round's blended word, the public rounds and the query positions, the data evaluations at any $q+1$ distinct native positions of one masked round are independent and uniform. After opening at most $q$ native columns per round, the pair in any additional column $x$ of round $r$ is uniform over the $|K|$ solutions of
 \[
-  (1-\gamma)a+\gamma b=B_r[x],\qquad B_r=\textsf{Enc}_{\ell_r}(M_r^\gamma).
+  (1-\gamma)a+\gamma b=B_r[x],\qquad B_r=\textsf{Enc}_{\ell_r}\bigl(\textsf{rev}(\bar{\pi}_r^\gamma)\bigr).
 \]
 This conditions on the algebraic transcript before revealing any hidden leaf digest.
 \end{lemma}
@@ -1742,6 +1750,226 @@ Fix the decoded data blocks of each merged oracle when it is sent. A block witho
   \max\!\left\{\varepsilon_{\rm L},\ \frac{\max\{\ell_M,2\}}{|K|},\ \varepsilon_{\rm open}\right\}
 \]
 in \eqref{eq:bcs-rbr-knowledge}, with $\ell_M$ taken from the outer verifier circuit.
+
+\section{Chip Dispatch}
+\label{sec:chip-dispatch}
+
+The constraint system of \S\ref{sec:constraint-system} is flat: one list of prover words and one collection of constraint lists over it. A circuit that applies the same subcomputation many times---a compression function per message block, a signature verification per signer---is written out once per repetition, and both parties pay for every copy. \emph{Chip dispatch} extends the model so that a constraint system is a directed acyclic graph of reusable \emph{chips}, each running over many \emph{instances}. When the instances of a chip are laid out on a block of hypercube coordinates, the constraint matrix of the chip is block diagonal with identical blocks, and its multilinear extension factors through one block. The verifier then evaluates one instance's wiring instead of all of them, and the shift-reduction prover builds its sparse index from one instance's wiring; only one pass over the prover data remains proportional to the instance count. These are the uniformity savings of Phalanx~\cite{cryptoeprint:2021/1263} and SuperSpartan~\cite{Setty:2023aa}. Chips that communicate only through a declared interface also make witness generation data-parallel across instances.
+
+The extension changes the constraint-system model and the way the LIOP of \S\ref{sec:binius-liop} is instantiated over it. The compiler of \S\ref{sec:basic-snark-compiler} and the zero-knowledge construction of \S\ref{sec:zk-compiler} are reused unchanged.
+
+\subsection{Chips and Chip Calls}
+\label{sec:chips}
+
+A \emph{composite constraint system} is a list of chips indexed by $c \in \set{0, \ldots, n_\text{chip} - 1}$. Chip $0$ is the \emph{primary} chip; the others are \emph{auxiliary chips}, or \emph{aux chips}. Chip $c$ is a pair $(S_c, T_c)$.
+
+The first component $S_c$ is an ordinary Binius64 constraint system in the sense of \S\ref{sec:constraint-system}: stretch lengths $n^{(c)}_\text{const}$, $n^{(c)}_\text{inout}$ and $n^{(c)}_\text{witness}$ summing to $n^{(c)}_\text{words}$, a constant map $C_c$, and lists of shifted value indices generating the Zero, BitAnd, IntMul and BinMul constraint arrays. The input--output stretch of $S_c$ is the chip's \emph{interface}. For the primary chip it is the public statement. For an aux chip it is the set of words through which callers communicate with it, and its length is a power of two, $n^{(c)}_\text{inout} = 2^{\ell^{(c)}_\text{arg}}$. As in \S\ref{sec:prover-data}, the interface carries no direction: which words a frontend regards as inputs and which as outputs is invisible to the constraint system.
+
+The second component $T_c$ is a finite list of \emph{chip calls}. A chip call is a triple
+\[
+  \bigl( c', q, (L_0, \ldots, L_{n^{(c')}_\text{inout} - 1}) \bigr), \qquad c < c' < n_\text{chip}, \quad q \in \BB_{\ell^{(c')}_\text{inb}},
+\]
+in which $c'$ is the \emph{callee}, $q$ is the \emph{inbound slot} of the callee that the call occupies, and each $L_k$ is a list of shifted value indices over the caller's prover data---the operand object of \S\ref{sec:constraint-arrays}---bound to interface word $k$ of the callee. An empty list binds the word to zero.
+
+The condition $c' > c$ makes the call graph acyclic and the chip index a topological order: the primary chip is never a callee, and a single pass over $0, 1, \ldots, n_\text{chip} - 1$ reaches every chip after all of its callers. This pass sizes the instance axes below and generates the witness.
+
+\paragraph{Call sites.}
+An aux chip $c'$ has $2^{\ell^{(c')}_\text{inb}}$ inbound slots, and each slot is occupied by exactly one call. Every aux chip is therefore the callee of at least one call. The slot count is padded to a power of two by repeating a call. A call is named by its \emph{call site} $(c', q)$, from the callee's side; the caller's own numbering of its calls appears nowhere in the protocol.
+
+\paragraph{Instances.}
+The primary chip runs once. An aux chip runs once per call that reaches it, and a call in a chip that runs many times reaches its callee many times. With
+\[
+  \lambda_{c'} \coloneqq \max \set{ \ell_c : \text{some inbound slot of } c' \text{ is occupied by a call in } T_c }
+\]
+the widest instance axis among the callers of $c'$, set
+\[
+  \ell_0 \coloneqq 0, \qquad \ell_{c'} \coloneqq \lambda_{c'} + \ell^{(c')}_\text{inb} \quad (c' \geq 1),
+\]
+so that chip $c$ has $2^{\ell_c}$ instances, indexed by $\theta \in \BB_{\ell_c}$. The definition is well founded because every caller has a smaller index than its callee. The instance count is a power of two by construction and needs no padding.
+
+\paragraph{Instance addressing.}
+Fix a call site $(c', q)$ whose call is in $T_c$. For every $\iota \in \BB_{\lambda_{c'}}$, the call binds the callee instance
+\[
+  \theta' = (\iota, q) \in \BB_{\lambda_{c'}} \times \BB_{\ell^{(c')}_\text{inb}}
+\]
+to the caller instance $\iota|_{< \ell_c}$: the caller instance occupies the low coordinates of the callee's instance index, and the slot the high ones. Every instance of every aux chip is thus claimed by exactly one call site and one caller instance, and the claim is a coordinate map. The chip-call reduction of \S\ref{sec:chip-call-reduction} depends on both facts. When $\ell_c < \lambda_{c'}$, each caller instance claims $2^{\lambda_{c'} - \ell_c}$ callee instances, which \S\ref{sec:composite-satisfaction} forces to be copies of one another.
+
+\subsection{Satisfaction}
+\label{sec:composite-satisfaction}
+
+\emph{Composite prover data} consists of a table
+\[
+  w^{(c)}[\theta] \in \BB_{64}^{n^{(c)}_\text{words}}, \qquad \theta \in \BB_{\ell_c},
+\]
+for each chip $c$: one prover-data vector, in the sense of \S\ref{sec:prover-data}, per instance. The primary chip's table has the single row $w^{(0)}[0]$, which we abbreviate $w^{(0)}$.
+
+Composite prover data \emph{satisfies} the composite constraint system with respect to a statement $u$ if all of the following hold.
+\begin{enumerate}
+\item $w^{(0)}$ satisfies $S_0$ with respect to $u$, exactly as in \S\ref{sec:prover-data}.
+\item For every aux chip $c$ and every $\theta \in \BB_{\ell_c}$, the row $w^{(c)}[\theta]$ agrees with the constant map $C_c$ on the constant stretch and satisfies the Zero, BitAnd, IntMul and BinMul constraints of $S_c$.
+\item (\emph{Call binding.}) For every call site $(c', q)$, whose call $(c', q, (L_k)_k)$ is in $T_c$, every $\iota \in \BB_{\lambda_{c'}}$, and every $k < n^{(c')}_\text{inout}$,
+\[
+  w^{(c')}[(\iota, q)]\bigl[ n^{(c')}_\text{const} + k \bigr] = \bigoplus_{v \in L_k} \textsf{val}(v),
+\]
+where $\textsf{val}$ is evaluated against the caller's row $w^{(c)}[\iota|_{< \ell_c}]$ as in \S\ref{sec:shifted-indices}.
+\end{enumerate}
+Condition 3 quantifies over all of $\BB_{\ell_{c'}}$, so every row of every aux chip has a bound interface; an aux chip commits no interface of its own choosing.
+
+\subsection{The Data-Parallel Chip LIOP}
+\label{sec:chip-liop}
+
+Conditions 1 and 2 are checked chip by chip. The primary chip is checked by the Binius64 LIOP of \S\ref{sec:binius-liop} as written, with its outbound column of \S\ref{sec:chip-call-reduction} added to $\textsf{Ops}$. An aux chip $c$ is checked by the same LIOP with one axis added to every object; we abbreviate $\ell \coloneqq \ell_c$ and describe only the differences.
+
+\paragraph{Trace.}
+The $2^\ell$ rows are viewed as a single function
+\[
+  w^{(c)} \colon \BB_6 \times \BB_\ell \times \BB_{\ell^{(c)}_\text{words}} \to \FF{2}, \qquad w^{(c)}(j, \theta, y) \coloneqq w^{(c)}[\theta][y]_j,
+\]
+with the bit index on the low coordinates, the instance index next, and the word index on the high ones; its multilinear extension is $\mle{w}^{(c)}(J, \Theta, Y)$. The prover commits the packed function $\textsf{pack}_\lambda(w^{(c)})$ as in \S\ref{sec:protocol-overview}. The padding conventions of \S\ref{sec:binius-liop} are imposed on the chip's own parameters, and we additionally pad $n^{(c)}_\text{const} = 2^{\ell^{(c)}_\text{const}}$ to a power of two, so that the constant stretch is a coordinate prefix of the word axis. The interface is committed with the rest of the prover data.
+
+\paragraph{Constant check.}
+An aux chip has no public interface, so the public input check of \S\ref{sec:public-input-check} becomes a \emph{constant} check: the verifier certifies that the constant stretch of every row equals $C_c$. Write
+\[
+  \textsf{const}^{(c)} \colon \BB_6 \times \BB_\ell \times \BB_{\ell^{(c)}_\text{const}} \to \FF{2}, \qquad \textsf{const}^{(c)}(j, \theta, y) \coloneqq C_c(y)_j,
+\]
+for the constant map replicated across the instances. The region of the trace it occupies---all bit positions, all instances, and those $y$ whose coordinates from $\ell^{(c)}_\text{const}$ upward vanish---is a subcube on the low coordinates of the trace, hence also of the packed trace. The check is therefore the linear query of \S\ref{sec:public-input-check}: the verifier samples a challenge $r_p$ over the free low coordinates, queries $\mle{\pi}$ there with zeros on the bound high ones, and compares against $\mle{\textsf{pack}_\lambda(\textsf{const}^{(c)})}(r_p)$. Since $\textsf{const}^{(c)}$ does not depend on $\theta$, the verifier computes the comparison value in $O(n^{(c)}_\text{const})$ time, independent of $2^\ell$. The query is batched with the ring-switching query.
+
+\paragraph{Constraint arrays.}
+Each constraint array of $S_c$ becomes an array over $\BB_\ell \times \BB_{\ell^{(c)}_z}$, indexed by $(\theta, x)$ with the instance index low. The Zero, BitAnd, IntMul and BinMul reductions (\S\ref{sec:binand}--\S\ref{sec:binmul}) run over this widened constraint index unchanged, being generic in the number of constraint variables. The chip's two chip-call columns (\S\ref{sec:chip-call-reduction}) join the operand columns $\textsf{Ops}$ of \S\ref{sec:rz-unification}; the enumeration $m$ and the counts of claims and scalars there grow to match. Unification brings every column to the oblong point $r_{\widehat{i}}$ and to a prefix of the unified point $r^\star_x$. Every widened array has at least $\ell$ constraint variables and the instance index on its low $\ell$ of them, so every array is claimed at the same \emph{instance point}
+\[
+  r_\theta \coloneqq r^\star_x|_\ell \in K^\ell.
+\]
+Write $r^\star_x = (r_\theta, \overline{r}_x)$, with $\overline{r}_x \in K^{\ell^{(c)}_\text{cons}}$ the constraint point of one instance.
+
+\paragraph{Shift reduction.}
+The constraint matrix of \S\ref{sec:mathematizing} for the widened arrays is
+\[
+  Z^\text{batch}[(\theta, x), (\theta', y), s_1, o_1, s_2, o_2] = \mathbb{1}[\theta = \theta'] \cdot Z_\text{cons}[x, y, s_1, o_1, s_2, o_2],
+\]
+where $Z_\text{cons}$ is the constraint matrix of the single-instance system $S_c$: the constraints of an instance read that instance's words and no others. The multilinear extension therefore factors,
+\begin{equation}
+  \mle{Z}^\text{batch}\bigl( (\Theta, X), (\Theta', Y), S_1, O_1, S_2, O_2 \bigr) = \mle{\eq}_\ell(\Theta, \Theta') \cdot \mle{Z}_\text{cons}(X, Y, S_1, O_1, S_2, O_2).
+  \label{eq:batch-matrix-factorization}
+\end{equation}
+Substitute \eqref{eq:batch-matrix-factorization} into the shift-reduction claim \eqref{eq:shift-reduction-claim} at the constraint point $(r_\theta, \overline{r}_x)$. The factor $\mle{\eq}_\ell(r_\theta, \theta')$ is the only place besides the trace where $\theta'$ occurs, so the sum over $\theta'$ contracts by the decomposition of \S\ref{sec:notation}:
+\[
+  \sum_{\theta' \in \BB_\ell} \sum_{y} \mle{\eq}_\ell(r_\theta, \theta') \cdot \mle{Z}_\text{cons}(\overline{r}_x, y, s_1, o_1, s_2, o_2) \cdot \mle{w}^{(c)}(j, \theta', y)
+  = \sum_{y} \mle{Z}_\text{cons}(\overline{r}_x, y, s_1, o_1, s_2, o_2) \cdot \mle{w}^{(c)}(j, r_\theta, y).
+\]
+No sumcheck round is spent on the instance axis. What remains is \eqref{eq:shift-reduction-claim} with $\mle{w}(J, Y)$ replaced by $\mle{w}^{(c)}(J, r_\theta, Y)$, and the verifier runs the shift verifier of \S\ref{sec:mathematizing} unchanged, evaluating $\mle{Z}_\text{cons}$ over one instance's constraint system. The reduction closes on the claim $\mle{w}^{(c)}(r_j, r_\theta, r_y)$, an evaluation of the trace, which \S\ref{sec:ring-switching} consumes as such.
+
+\paragraph{Prover algorithm.}
+The prover's side of \S\ref{sec:shift-reduction-prover} changes in the opening pass that builds $g$. The prover first folds the instances: for each word index $y$ and bit position $j$,
+\[
+  \widehat{w}[y]_j \coloneqq \mle{w}^{(c)}(j, r_\theta, y) = \sum_{\theta \in \BB_\ell} \mle{\eq}_\ell(r_\theta, \theta) \cdot w^{(c)}[\theta][y]_j \in K,
+\]
+from $\textsf{TensorExpand}_\ell(r_\theta)$. Each $w^{(c)}[\theta][y]_j$ is a bit, so the fold is a masked accumulation costing $O(2^\ell \cdot n^{(c)}_\text{words})$ additions in $K$; it is the only work in the shift reduction proportional to the instance count. The table $g$ is then
+\[
+  g[j][q] = \sum_{y} \textsf{index}[y][q] \cdot \widehat{w}[y]_j,
+\]
+with the scatter a multiplication in $K$ instead of a masked accumulation; the two agree when $\widehat{w}[y]_j \in \set{0, 1}$. The sparse $\textsf{index}$, built from $\textsf{TensorExpand}_{\ell^{(c)}_\text{cons}}(\overline{r}_x)$, and the active shift quadruples are functions of one instance's wiring. Phases 1--6 of \S\ref{sec:shift-reduction-prover} run unchanged, except that the partial specialization of phase 6, $\mle{w}^{(c)}(r_j, r_\theta, Y)$, reads the folded words: an inner product of two length-$64$ vectors over $K$ per word in place of a masked sum over bits.
+
+\subsection{The Chip-Call Reduction}
+\label{sec:chip-call-reduction}
+
+Condition 3 of \S\ref{sec:composite-satisfaction} is an equation between two constraint arrays. On the caller's side stands an XOR-accumulation of shifted words of the caller's prover data; on the callee's side stands an interface word of the callee's prover data. The reduction assembles all of their differences into one array, observes as in \S\ref{sec:zero} that a multilinear vanishing on the cube is the zero polynomial, and evaluates it at a random point. The evaluation splits into one term per chip per side, and each chip discharges its terms through its own unification batch.
+
+\paragraph{Axes.}
+Four axes are shared by the whole composite system:
+\begin{itemize}
+\item the \emph{chips} axis $\BB_{\ell_\text{chip}}$, with $\ell_\text{chip} \coloneqq \lceil \log_2 n_\text{chip} \rceil$, indexing callees; entry $0$, the primary chip, is never a callee;
+\item the \emph{calls} axis $\BB_{\ell_\text{call}}$, with $\ell_\text{call} \coloneqq \max_{c'} \ell^{(c')}_\text{inb}$, indexing inbound slots;
+\item the \emph{args} axis $\BB_{\ell_\text{arg}}$, with $\ell_\text{arg} \coloneqq \max_{c'} \ell^{(c')}_\text{arg}$, indexing interface positions;
+\item the \emph{instance} axis $\BB_\Lambda$, with $\Lambda \coloneqq \max_{c'} \lambda_{c'}$.
+\end{itemize}
+The maxima are over the aux chips. Aux chip $c'$ occupies a prefix of each of the last three: its inbound slots are $\BB_{\ell^{(c')}_\text{inb}}$, its interface positions $\BB_{\ell^{(c')}_\text{arg}}$, its callers' instances $\BB_{\lambda_{c'}}$.
+
+\paragraph{The outbound array.}
+The \emph{outbound array} $A^{(c)}$ of chip $c$ is the constraint array over $\BB_{\ell_\text{chip}} \times \BB_{\ell_\text{call}} \times \BB_{\ell_\text{arg}}$ generated by the operand lists
+\[
+  L^{(c)}_{c', q, k} \coloneqq \begin{cases}
+    L_k & \text{if } (c', q, (L_k)_k) \in T_c \text{ and } k < n^{(c')}_\text{inout}, \\
+    \emptyset & \text{otherwise,}
+  \end{cases}
+\]
+so that $A^{(c)}[\theta, (c', q, k)] = \bigoplus_{v \in L^{(c)}_{c', q, k}} \textsf{val}(v)$, evaluated against the row $w^{(c)}[\theta]$. It is a constraint array of $S_c$ like any other, nonzero only at the call sites $c$ owns.
+
+\paragraph{The inbound array.}
+The \emph{inbound array} $B^{(c')}$ of aux chip $c'$ is the constraint array over $\BB_{\ell^{(c')}_\text{arg}}$ generated by the singleton lists
+\[
+  L^{(c')}_k \coloneqq \set{ \bigl( n^{(c')}_\text{const} + k, \textsf{sll}, 0, \textsf{sll}, 0 \bigr) },
+\]
+so that $B^{(c')}[\theta, k]$ is interface word $k$ of the row $w^{(c')}[\theta]$. The callee's side names an interface word and nothing else; the slot $q$ is a coordinate of the callee's instance index, not of its constraint index.
+
+\paragraph{The chip-call array.}
+Write $A^{(c)}[i, \theta, x]$ and $B^{(c')}[i, \theta, k]$ for bit $i \in \BB_6$ of the respective words, and define the \emph{chip-call array}
+\[
+  D \colon \BB_6 \times \BB_{\ell_\text{chip}} \times \BB_{\ell_\text{call}} \times \BB_\Lambda \times \BB_{\ell_\text{arg}} \to \FF{2}
+\]
+by
+\[
+  D[i, c', q, \iota, k] \coloneqq A^{(c)}\bigl[ i, \iota|_{< \ell_c}, (c', q, k) \bigr] + B^{(c')}\bigl[ i, (\iota|_{< \lambda_{c'}}, q), k \bigr],
+\]
+where $c$ is the caller owning the call site $(c', q)$. Where no call site exists---$c' = 0$, $c'$ past the last chip, or $q$ past $\BB_{\ell^{(c')}_\text{inb}}$---and where $k$ is past $\BB_{\ell^{(c')}_\text{arg}}$, neither term has an entry and $D$ is zero. Each entry of $D$ is an equation of condition 3 or is identically zero, and each equation of condition 3 is an entry, so
+\[
+  \text{condition 3 holds} \quad \Longleftrightarrow \quad D \text{ vanishes on the cube} \quad \Longleftrightarrow \quad \mle{D} = 0
+\]
+as a polynomial.
+
+\paragraph{The reduction.}
+The reduction runs after every chip has committed its trace and before any chip's BitAnd univariate skip draws $r_{\widehat{i}}$.
+\begin{enumerate}
+\item The verifier samples $r_\text{chip} \gets K^{\ell_\text{chip}}$, $r_\text{call} \gets K^{\ell_\text{call}}$, $r_\text{inst} \gets K^\Lambda$, and $r_\text{arg} \gets K^{\ell_\text{arg}}$.
+\item For each chip $c$ the prover sends the $64$ values
+\[
+  a^{(c)}_i \coloneqq \mle{A}^{(c)}\bigl( i, \rho^{(c)}_A \bigr), \qquad \rho^{(c)}_A \coloneqq \bigl( r_\text{inst}|_{< \ell_c}, r_\text{chip}, r_\text{call}, r_\text{arg} \bigr), \qquad i \in \BB_6,
+\]
+and for each aux chip $c'$ the $64$ values
+\[
+  b^{(c')}_i \coloneqq \mle{B}^{(c')}\bigl( i, \rho^{(c')}_B \bigr), \qquad \rho^{(c')}_B \coloneqq \bigl( r_\text{inst}|_{< \lambda_{c'}}, r_\text{call}|_{< \ell^{(c')}_\text{inb}}, r_\text{arg}|_{< \ell^{(c')}_\text{arg}} \bigr), \qquad i \in \BB_6,
+\]
+each point listing the instance coordinates first, as in \S\ref{sec:chip-liop}.
+\item The verifier forms, for each aux chip $c'$, the scalar
+\[
+  \omega_{c'} \coloneqq \mle{\eq}_{\ell_\text{chip}}(r_\text{chip}, c') \cdot \prod_{t = \ell^{(c')}_\text{inb}}^{\ell_\text{call} - 1} \bigl( 1 - r_{\text{call}, t} \bigr) \cdot \prod_{t = \ell^{(c')}_\text{arg}}^{\ell_\text{arg} - 1} \bigl( 1 - r_{\text{arg}, t} \bigr),
+\]
+and checks the $64$ equations
+\[
+  \sum_{c = 0}^{n_\text{chip} - 1} a^{(c)}_i + \sum_{c' = 1}^{n_\text{chip} - 1} \omega_{c'} \cdot b^{(c')}_i \stackrel{?}{=} 0, \qquad i \in \BB_6.
+\]
+\item In the sub-protocol of chip $c$, $A^{(c)}$ and (for an aux chip) $B^{(c)}$ join $\textsf{Ops}$ of \S\ref{sec:rz-unification}, with the per-bit values $a^{(c)}_i$ and $b^{(c)}_i$ and the points $\rho^{(c)}_A$ and $\rho^{(c)}_B$. Unification folds them to the chip's oblong point and moves them to its unified constraint point like the IntMul and BinMul columns.
+\end{enumerate}
+
+\paragraph{Why the split closes.}
+Step 3 is the evaluation $\mle{D}(i, r_\text{chip}, r_\text{call}, r_\text{inst}, r_\text{arg})$, written out. Expanding $\mle{D}$ by the decomposition of \S\ref{sec:notation} weights each cube point $(c', q, \iota, k)$ by a product of equality indicators. The outbound term absorbs all of them: its constraint index is the triple $(c', q, k)$, and on the instance axis the coordinates above $\ell_c$ occur in no term, so their equality indicators sum to one. Summing over the callers contributes $\sum_c a^{(c)}_i$ with no weight. The inbound term absorbs the instance weight in the same way over $\lambda_{c'}$ coordinates, and the slot and args weights only up to the prefixes $c'$ occupies. What is left is $\omega_{c'}$: the chips-axis indicator, which the inbound array does not carry, and the factors that embed a shorter axis in a longer one, as in \S\ref{sec:public-input-check}. The two sides pair off because the callee's instance index is addressed by coordinates (\S\ref{sec:chips}): the caller's instance variables are a prefix of the callee's, and the slot variables are the callee's remaining instance coordinates, so one draw of $r_\text{inst}$ and one of $r_\text{call}$ serve both sides.
+
+\paragraph{Soundness.}
+Suppose condition 3 fails, so that $D[i^*, c'^*, q^*, \iota^*, k^*] = 1$ at some cube point. Then $\mle{D}(i^*, \cdot, \cdot, \cdot, \cdot)$ is a nonzero multilinear in $\ell_\text{chip} + \ell_\text{call} + \Lambda + \ell_\text{arg}$ variables, fixed before any challenge is drawn because every chip has committed its trace. Schwartz--Zippel gives
+\[
+  \Pr\bigl[ \text{step 3 accepts} \bigr] \leq \frac{\ell_\text{chip} + \ell_\text{call} + \Lambda + \ell_\text{arg}}{|K|}.
+\]
+If step 3 rejects the honest values, some value sent in step 2 is false, and the unification of the chip it came from catches it with the soundness of \S\ref{sec:rz-unification}. The values of step 2 are in the transcript before $r_{\widehat{i}}$ is drawn, which is the ordering that \S\ref{sec:rz-unification} requires of every column in $\textsf{Ops}$.
+
+\subsection{Sequencing, Costs and Soundness}
+\label{sec:chip-costs}
+
+\paragraph{Sequencing.}
+The sub-protocols share one transcript. Every chip commits its trace first. The chip-call reduction then runs to step 3. Then the sub-protocols run in the order $0, 1, \ldots, n_\text{chip} - 1$, each drawing its own challenges; apart from the chip-call check, no claim passes between them. Each terminates in a single linear query on its own packed trace, and one Batched BaseFold instance (\S\ref{sec:batched-basefold}) discharges all of them. Compiling with \S\ref{sec:liop-to-snark} yields the composite SNARK, and the zero-knowledge construction of \S\ref{sec:zk-compiler} applies, with the inner verifier being the conjunction of the per-chip verifiers and the chip-call check.
+
+\paragraph{Verifier.}
+The verifier evaluates $\mle{Z}_\text{cons}$ once per chip instead of once per instance: its wiring cost is $\sum_c \bigl( O(n^{(c)}_\text{cons}) + O(\text{size of } S_c) \bigr)$, in place of the same sum weighted by $2^{\ell_c}$ for the equivalent flat system. The instance axis adds $\ell_c$ rounds to the unification sumcheck of each aux chip. The chip-call reduction adds no sumcheck round and no oracle: the verifier forms $n_\text{chip} - 1$ weights, each in $O(\ell_\text{chip} + \ell_\text{call} + \ell_\text{arg})$ time, and checks $64$ linear equations.
+
+\paragraph{Prover.}
+The sparse index, the active shift quadruples and the round polynomials of every phase of the shift reduction follow one instance's wiring. The instance fold of \S\ref{sec:chip-liop} is the only part of the shift reduction proportional to the instance count. The reductions of \S\ref{sec:binand}--\S\ref{sec:binmul} and the unification sumcheck run over the whole widened constraint index. The chip-call reduction costs $64$ field elements per chip for the outbound array and $64$ per aux chip for the inbound one, and adds two columns to each chip's unification batch. The outbound column's wiring is the operand lists of the chip's calls; the inbound column's is the identity on interface positions. The outbound array raises a chip's constraint-variable count $\ell^{(c)}_\text{cons}$ to at least $\ell_\text{chip} + \ell_\text{call} + \ell_\text{arg}$.
+
+\paragraph{Duplication.}
+An aux chip $c'$ commits $2^{\lambda_{c'} + \ell^{(c')}_\text{inb}}$ instances against the $\sum 2^{\ell_c}$, summed over its call sites, that carry distinct data. When its callers have equal width, the overhead is at most a factor of two, the same as power-of-two padding of a flat system. A chip called both from a wide chip and from several narrow ones costs more.
+
+\paragraph{Witness generation.}
+In the order $0, 1, \ldots, n_\text{chip} - 1$, when chip $c$ is reached, every caller of $c$ has been generated, so the operand lists of every call to $c$ can be evaluated and the interface of every instance of $c$ is known. The $2^{\ell_c}$ instances are then independent and are generated in parallel; duplicated instances are generated once and copied.
+
+\paragraph{Soundness.}
+Each chip's sub-protocol has the soundness error of \S\ref{sec:binius-liop} over that chip's parameters, with the unification sumcheck lengthened by $\ell_c$ rounds; the constant check adds the term of \S\ref{sec:public-input-check}. The chip-call reduction adds the term of \S\ref{sec:chip-call-reduction} once for the whole composite system. The errors add over the chips, the sub-protocols running on one transcript with independent challenges.
 
 \appendix
 
